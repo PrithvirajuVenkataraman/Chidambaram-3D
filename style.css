@@ -7,3 +7,5 @@
 .quick-links{touch-action:pan-x}.tools button,.topbar button{touch-action:manipulation}
 
 .poi-label{max-width:165px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;background:#102634e6;border:1px solid #8bb0bd;color:#fff;border-radius:6px;padding:4px 7px;font:600 11px system-ui;box-shadow:0 2px 7px #0006;touch-action:manipulation}.poi-label:hover{background:#235264}.night-view #map canvas,.night-view #cesium canvas{filter:brightness(.48) saturate(.75) sepia(.12) hue-rotate(12deg)}.night-view .poi-label{color:#f1f6ff;background:#102030f5;border-color:#7b9bc0}.night-view .scrim{background:linear-gradient(180deg,#020813a6,transparent 23%,transparent 83%,#02081355)}
+
+.graphics-control{margin:16px 0;display:grid;gap:6px}.graphics-control label{font-weight:650;font-size:12px}.graphics-control select{width:100%;padding:10px;color:#eef6fa;background:#193747;border:1px solid #496575;border-radius:8px;font:inherit}.graphics-control small{font-size:10px;line-height:1.5;color:#a8c5cf}.quick-links{max-width:calc(100% - 110px);width:max-content}.quick-links button{flex-shrink:0}@media(max-width:799px){.quick-links{max-width:calc(100% - 24px)}}
