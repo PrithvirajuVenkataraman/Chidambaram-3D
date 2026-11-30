@@ -56,3 +56,9 @@ After Vercel deploys the latest main commit, hard refresh the site, select **Nat
 ### Remaining work
 
 Complete taluk boundaries and villages need authoritative validation. Most town buildings are still tile-derived extrusions with estimated heights. Terrain, detailed photogrammetry, roads, trees and architecture across the rest of the taluk remain future work.
+
+## Temple reference-based refinement (v0.3)
+
+The heritage layer now differentiates the four gateways with slightly different material and proportional treatments, adds recessed sculptural niches and ornamental pilasters, and refines the tank steps and stone lamp posts. The broad north-side composition places an illustrative Sivaganga tank between a western Devi shrine pavilion and an eastern Raj Sabha hall, matching the **relative** arrangement described in temple architectural plans.
+
+**Not a measured reconstruction:** The gopuram sculpture and colours, courtyard dimensions, individual shrine coordinates, and decorative finishes remain artist-generated approximations. The water tank and surrounding structures may not match their exact survey coordinates. No photogrammetry or official measured plan has been integrated. For better fidelity, replace the procedural meshes with properly licensed, reference-photographed or surveyed glTF models.
