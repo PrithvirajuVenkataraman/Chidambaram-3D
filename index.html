@@ -5,7 +5,7 @@
 <meta name="theme-color" content="#09151e"><meta name="description" content="Interactive 3D exploration of American cities, landmarks and landscapes.">
 <title>USA Atlas · United States 3D</title>
 <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css">
-<link rel="stylesheet" href="./style.css?v=parks-stars-1">
+<link rel="stylesheet" href="./style.css?v=parks-stars-2">
 </head>
 <body><main id="atlasShell">
 <div id="map" aria-label="Interactive United States map"></div><div id="cesium" hidden></div><div class="scrim"></div>
@@ -32,13 +32,13 @@
 <p class="disclaimer">This is a data-driven viewer, not a scanned digital twin. Availability varies by neighbourhood. Photorealistic coverage varies by location. Featured destinations are navigation presets, not individually verified coverage guarantees. Coastal water and bridge detail depend on source imagery.</p>
 <div class="attribution">© OpenStreetMap contributors · OpenFreeMap · Cesium, where enabled.</div>
 </section></aside>
-<nav class="destination-dock" aria-label="City shortcuts"><div class="dock-heading"><span>Explore cities</span><button id="allCities" type="button" aria-controls="panel">All destinations <span aria-hidden="true">›</span></button></div><div class="quick-links" id="quickLinks"><button id="parksShortcut" type="button">NATIONAL PARKS</button><button data-place="nyc">NYC</button><button data-place="vegas">LAS VEGAS</button><button data-place="zion">ZION</button><button data-place="deathvalley">DEATH VALLEY</button><button data-place="hoover">HOOVER DAM</button><button data-place="usa">USA</button><button data-place="downtown">DTLA</button><button data-place="longbeach">LONG BEACH</button><button data-place="santamonica">SANTA MONICA</button><button data-place="irvine">IRVINE</button><button data-place="sf">SAN FRANCISCO</button><button data-place="goldengate">GOLDEN GATE</button><button data-place="sd">SAN DIEGO</button></div></nav>
+<nav class="destination-dock" aria-label="City shortcuts"><div class="dock-heading"><span>Explore cities</span><button id="allCities" type="button" aria-controls="panel">All destinations <span aria-hidden="true">›</span></button></div><div class="quick-links" id="quickLinks"><button data-place="nyc">NYC</button><button data-place="vegas">LAS VEGAS</button><button data-place="zion">ZION</button><button data-place="deathvalley">DEATH VALLEY</button><button data-place="hoover">HOOVER DAM</button><button data-place="usa">USA</button><button data-place="downtown">DTLA</button><button data-place="longbeach">LONG BEACH</button><button data-place="santamonica">SANTA MONICA</button><button data-place="irvine">IRVINE</button><button data-place="sf">SAN FRANCISCO</button><button data-place="goldengate">GOLDEN GATE</button><button data-place="sd">SAN DIEGO</button></div></nav>
 <div class="tools"><button id="zoomIn" aria-label="Zoom in">+</button><button id="zoomOut" aria-label="Zoom out">−</button><button id="reset" aria-label="Reset bearing">⌖</button></div>
 <div class="location-pill" id="locationPill">34.0522° N · 118.2437° W</div>
 <div class="viewer-alert" id="viewerError" hidden></div>
 <div class="modal-backdrop" id="modalBackdrop" hidden><section class="modal" role="dialog" aria-modal="true" aria-labelledby="modalTitle"><button class="modal-close" id="modalClose" aria-label="Close photorealistic setup">×</button><div class="eyebrow">OPTIONAL REAL-WORLD 3D</div><h2 id="modalTitle">Photorealistic mode</h2><p>For aerial photo-textured 3D geography, use a Cesium ion account with access to Google Photorealistic 3D Tiles. Personal-use quotas and licence conditions apply. This is not guaranteed free for every use.</p><label for="ionToken">Cesium ion access token</label><input id="ionToken" type="password" placeholder="Paste Cesium ion token" autocomplete="off" spellcheck="false"><p class="token-note">The token stays in this browser session and is not saved to GitHub or our website. Use a scoped public token with allowed-domain restrictions. Do not enter your account password.</p><button id="startCesium" class="primary">Launch photorealistic 3D <span>↗</span></button><p class="modal-help"><a href="https://ion.cesium.com/tokens" target="_blank" rel="noopener noreferrer">Get a Cesium ion token</a> · <a href="https://cesium.com/platform/cesium-ion/pricing/" target="_blank" rel="noopener noreferrer">Check usage limits</a></p><p class="modal-status" id="modalStatus" role="status"></p></section></div>
 </main>
 <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
-<script src="./app.js?v=parks-stars-1" defer></script>
+<script src="./app.js?v=parks-stars-2" defer></script>
 </body>
 </html>

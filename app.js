@@ -116,31 +116,31 @@ let starBox=null,originalSky=null,originalAtmosphere=null,parkShader=null;
 function makeStarBox(){
  if(starBox)return starBox;
  // Six consistent cube faces, sampled in a shared celestial direction.
- const size=768,faces={positiveX:(u,v)=>[1,-v,-u],negativeX:(u,v)=>[-1,-v,u],positiveY:(u,v)=>[u,1,v],negativeY:(u,v)=>[u,-1,-v],positiveZ:(u,v)=>[u,-v,1],negativeZ:(u,v)=>[-u,-v,-1]};
+ const size=1024,faces={positiveX:(u,v)=>[1,-v,-u],negativeX:(u,v)=>[-1,-v,u],positiveY:(u,v)=>[u,1,v],negativeY:(u,v)=>[u,-1,-v],positiveZ:(u,v)=>[u,-v,1],negativeZ:(u,v)=>[-u,-v,-1]};
  const sources={};
  for(const [key,dir] of Object.entries(faces)){
  const canvas=document.createElement('canvas');canvas.width=canvas.height=size;const ctx=canvas.getContext('2d');const image=ctx.createImageData(size,size),pixels=image.data;
  for(let y=0;y<size;y++)for(let x=0;x<size;x++){
  let [a,b,c]=dir(2*(x+.5)/size-1,2*(y+.5)/size-1);const len=Math.hypot(a,b,c);a/=len;b/=len;c/=len;
- const band=Math.exp(-Math.pow((a*.43+b*.72+c*.54)/.12,2));
- const cloud=.55+.25*Math.sin(a*45+b*31+c*17)+.16*Math.sin(a*87-b*61+c*29);
- const i=(y*size+x)*4;pixels[i]=3+band*cloud*24;pixels[i+1]=5+band*cloud*22;pixels[i+2]=13+band*cloud*37;pixels[i+3]=255;
+ const band=Math.exp(-Math.pow((a*.43+b*.72+c*.54)/.16,2));
+ const cloud=.62+.19*Math.sin(a*45+b*31+c*17)+.12*Math.sin(a*87-b*61+c*29)+.07*Math.sin(a*153+b*97-c*81);
+ const i=(y*size+x)*4;pixels[i]=3+band*cloud*67;pixels[i+1]=5+band*cloud*59;pixels[i+2]=12+band*cloud*91;pixels[i+3]=255;
  }
  ctx.putImageData(image,0,0);
  let seed=Object.keys(faces).indexOf(key)*937+17;const rand=()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296};
- for(let n=0;n<2400;n++){const x=rand()*size,y=rand()*size,[a,b,c]=dir(2*x/size-1,2*y/size-1);const band=Math.exp(-Math.pow((a*.43+b*.72+c*.54)/(.15*Math.hypot(a,b,c)),2));if(rand()>.35+.65*band)continue;const r=rand(),alpha=.25+rand()*.7;ctx.fillStyle='rgba(215,230,255,'+alpha+')';ctx.beginPath();ctx.arc(x,y,r>.995?1.8:r>.9?.85:.4,0,Math.PI*2);ctx.fill();}
+ for(let n=0;n<6500;n++){const x=rand()*size,y=rand()*size,[a,b,c]=dir(2*x/size-1,2*y/size-1);const band=Math.exp(-Math.pow((a*.43+b*.72+c*.54)/(.15*Math.hypot(a,b,c)),2));if(rand()>.35+.65*band)continue;const r=rand(),alpha=.55+rand()*.45;ctx.fillStyle='rgba(215,230,255,'+alpha+')';ctx.beginPath();ctx.arc(x,y,r>.995?2.5:r>.85?1.25:.75,0,Math.PI*2);ctx.fill();}
  sources[key]=canvas.toDataURL('image/png');
  }
  starBox=new Cesium.SkyBox({sources});return starBox;
 }
 function setParkSky(on){
  if(!viewer)return;const scene=viewer.scene;
- if(on){if(!originalSky)originalSky=scene.skyBox;if(originalAtmosphere===null)originalAtmosphere=scene.skyAtmosphere?.show??false;scene.skyBox=makeStarBox();if(scene.skyAtmosphere)scene.skyAtmosphere.show=false;if(scene.sun)scene.sun.show=false;if(scene.moon)scene.moon.show=false;}
+ if(on){if(!originalSky)originalSky=scene.skyBox;if(originalAtmosphere===null)originalAtmosphere=scene.skyAtmosphere?.show??false;scene.skyBox=makeStarBox();scene.skyBox.show=true;if(scene.skyAtmosphere)scene.skyAtmosphere.show=false;if(scene.sun)scene.sun.show=false;if(scene.moon)scene.moon.show=false;}
  else if(starBox&&scene.skyBox===starBox){scene.skyBox=originalSky;if(scene.skyAtmosphere)scene.skyAtmosphere.show=originalAtmosphere;if(scene.sun)scene.sun.show=true;if(scene.moon)scene.moon.show=true;}
  scene.requestRender();
 }
 function parkNightShader(){if(!parkShader)parkShader=new Cesium.CustomShader({lightingModel:Cesium.LightingModel.UNLIT,fragmentShaderText:`void fragmentMain(FragmentInput fsInput,inout czm_modelMaterial material){material.diffuse=clamp(material.diffuse*vec3(.30,.37,.53)+vec3(.018,.025,.045),0.0,1.0);}`});return parkShader;}
-function startStargazing(){if(mode!=='photo'||!viewer){status('Open photorealistic mode to explore the night sky.');selectPanelTab('settings');return}if(nightEnabled){viewLighting='day';applyNight()}active='hiddenvalley';viewLighting='stargaze';applyNight();const p=places.hiddenvalley;viewer.camera.cancelFlight();viewer.camera.flyTo({destination:Cesium.Cartesian3.fromDegrees(p[1]-.003,p[2]-.005,1900),orientation:{heading:Cesium.Math.toRadians(35),pitch:Cesium.Math.toRadians(-8),roll:0},duration:1.8});showPanel(false);}
+function startStargazing(){if(mode!=='photo'||!viewer){status('Open photorealistic mode to explore the night sky.');selectPanelTab('settings');return}if(nightEnabled){viewLighting='day';applyNight()}active='hiddenvalley';viewLighting='stargaze';applyNight();const p=places.hiddenvalley;viewer.camera.cancelFlight();viewer.camera.flyTo({destination:Cesium.Cartesian3.fromDegrees(p[1]-.003,p[2]-.005,1900),orientation:{heading:Cesium.Math.toRadians(35),pitch:Cesium.Math.toRadians(10),roll:0},duration:1.8});showPanel(false);}
 
 function syncLighting(){document.querySelectorAll('[data-lighting]').forEach(b=>{const on=b.dataset.lighting===viewLighting;b.classList.toggle('selected',on);b.setAttribute('aria-pressed',String(on))})}
 function simulatedNightShader(){
@@ -350,7 +350,7 @@ window.addEventListener('pageshow',syncViewport);
 syncViewport();applyGraphics();
 $('highwayLabels').onclick=()=>{roadsEnabled=!roadsEnabled;toggle('highwayLabels',roadsEnabled);++roadGeneration;roadAbort?.abort();clearTimeout(roadTimer);clearRoads();roadKey='';if(roadsEnabled)scheduleRoads();else roadStatus('')};
 $('landmarkLabels').onclick=()=>{labelsEnabled=!labelsEnabled;toggle('landmarkLabels',labelsEnabled);if(!labelsEnabled){++poiGeneration;poiAbort?.abort()}updateLabels();if(labelsEnabled)schedulePOIs()};
-document.querySelectorAll('[data-lighting]').forEach(b=>b.onclick=()=>{viewLighting=b.dataset.lighting;applyNight()});$('stargaze').onclick=startStargazing;$('parksShortcut').onclick=()=>{showPanel(true);selectPanelTab('places');$('regionFilter').value='National Parks';buildCatalog()};syncLighting();
+document.querySelectorAll('[data-lighting]').forEach(b=>b.onclick=()=>{viewLighting=b.dataset.lighting;applyNight()});$('stargaze').onclick=startStargazing;syncLighting();
 $('openPanel').onclick=()=>showPanel(!$('panel').classList.contains('open'));$('closePanel').onclick=()=>{showPanel(false);$('openPanel').focus({preventScroll:true})};$('perspective').onclick=()=>{tilted=!tilted;toggle('perspective',tilted);if(mode==='map')map?.easeTo({pitch:tilted?62:0,bearing:tilted?-28:0});else if(viewer){viewer.camera.cancelFlight();viewer.camera.setView({orientation:{heading:viewer.camera.heading,pitch:tilted?-.8:-Math.PI/2,roll:0}})}};
 $('photorealMode').onclick=()=>{if(mode!=='photo'){if(configuredToken)photo(configuredToken);else modal(true)}};$('standardMode').onclick=standard;$('modalClose').onclick=()=>modal(false);$('modalBackdrop').onclick=e=>{if(e.target===$('modalBackdrop'))modal(false)};document.addEventListener('keydown',e=>{if(e.key==='Escape'){if(!$('modalBackdrop').hidden)modal(false);else if($('panel').classList.contains('open')){showPanel(false);$('openPanel').focus({preventScroll:true})}}});$('startCesium').onclick=()=>photo();$('zoomIn').onclick=()=>mode==='photo'?viewer?.camera.zoomIn(250):map?.zoomIn();$('zoomOut').onclick=()=>mode==='photo'?viewer?.camera.zoomOut(250):map?.zoomOut();$('reset').onclick=()=>mode==='photo'?jump(active):map?.easeTo({bearing:0});mapInit();
 (async()=>{try{const response=await fetch('/api/cesium-config',{cache:'no-store'});if(!response.ok)return;const data=await response.json();if(typeof data.token==='string'&&data.token.trim()){configuredToken=data.token.trim();await photo(configuredToken);}}catch(e){/* Local static hosting still supports manual entry. */}})();
