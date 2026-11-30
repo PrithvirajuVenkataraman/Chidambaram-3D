@@ -6,6 +6,9 @@ const regions={county:[-119.1,33.35,-117.55,34.85],sf:[-122.56,37.70,-122.34,37.
 Object.assign(places,{"nyc":["New York City",-73.98,40.71,10.8],"manhattan":["Manhattan",-73.97,40.78,12],"brooklyn":["Brooklyn",-73.95,40.65,12],"queens":["Queens",-73.83,40.73,12],"bronx":["The Bronx",-73.87,40.85,12],"staten":["Staten Island",-74.14,40.58,12],"boston":["Boston",-71.0589,42.3601,14],"philadelphia":["Philadelphia",-75.1652,39.9526,14],"pittsburgh":["Pittsburgh",-79.9959,40.4406,14],"buffalo":["Buffalo",-78.8784,42.8864,14],"providence":["Providence",-71.4128,41.824,14],"newark":["Newark",-74.1724,40.7357,14],"jerseycity":["Jersey City",-74.0431,40.7178,14],"vegas":["Las Vegas metropolitan area",-115.16,36.14,11],"strip":["Las Vegas Strip",-115.173,36.115,15],"vegasdowntown":["Downtown Las Vegas",-115.143,36.17,15],"hoover":["Hoover Dam",-114.7378,36.0156,15],"lakemead":["Lake Mead",-114.49,36.1,11],"redrock":["Red Rock Canyon",-115.44,36.14,12],"zion":["Zion National Park",-113.03,37.3,11],"zioncanyon":["Zion Canyon",-112.97,37.27,14],"springdale":["Springdale, Utah",-113,37.19,15],"bryce":["Bryce Canyon National Park",-112.17,37.58,12],"stgeorge":["St. George",-113.584,37.0965,14],"slc":["Salt Lake City",-111.891,40.7608,14],"phoenix":["Phoenix",-112.074,33.4484,14],"tucson":["Tucson",-110.9747,32.2226,14],"scottsdale":["Scottsdale",-111.9261,33.4942,14],"albuquerque":["Albuquerque",-106.6504,35.0844,14],"santafe":["Santa Fe",-105.9378,35.687,14],"grandcanyon":["Grand Canyon South Rim",-112.11,36.06,12],"page":["Page and Glen Canyon",-111.48,36.92,13],"seattle":["Seattle",-122.3321,47.6062,14],"portland":["Portland",-122.6765,45.5231,14],"sanjose":["San Jose",-121.8863,37.3382,14],"oakland":["Oakland",-122.2711,37.8044,14],"sacramento":["Sacramento",-121.4944,38.5816,14],"fresno":["Fresno",-119.7871,36.7378,14],"santabarbara":["Santa Barbara",-119.6982,34.4208,14],"anaheim":["Anaheim",-117.9143,33.8366,14],"paloalto":["Palo Alto",-122.143,37.4419,14],"denver":["Denver",-104.9903,39.7392,14],"boulder":["Boulder",-105.2705,40.015,14],"coloradosprings":["Colorado Springs",-104.8214,38.8339,14],"boise":["Boise",-116.2023,43.615,14],"spokane":["Spokane",-117.426,47.6588,14],"reno":["Reno",-119.8138,39.5296,14],"honolulu":["Honolulu",-157.8583,21.3069,14],"anchorage":["Anchorage",-149.9003,61.2181,14],"chicago":["Chicago",-87.6298,41.8781,13],"detroit":["Detroit",-83.0458,42.3314,14],"minneapolis":["Minneapolis",-93.265,44.9778,14],"stpaul":["Saint Paul",-93.09,44.9537,14],"milwaukee":["Milwaukee",-87.9065,43.0389,14],"stlouis":["St. Louis",-90.1994,38.627,14],"kansascity":["Kansas City",-94.5786,39.0997,14],"indianapolis":["Indianapolis",-86.1581,39.7684,14],"columbus":["Columbus",-82.9988,39.9612,14],"cleveland":["Cleveland",-81.6944,41.4993,14],"cincinnati":["Cincinnati",-84.512,39.1031,14],"omaha":["Omaha",-95.9345,41.2565,14],"desmoines":["Des Moines",-93.6091,41.6005,14],"dc":["Washington, DC",-77.0369,38.9072,14],"baltimore":["Baltimore",-76.6122,39.2904,14],"miami":["Miami",-80.1918,25.7617,14],"miamibeach":["Miami Beach",-80.13,25.7907,14],"orlando":["Orlando",-81.3792,28.5383,14],"tampa":["Tampa",-82.4572,27.9506,14],"jacksonville":["Jacksonville",-81.6557,30.3322,14],"fortlauderdale":["Fort Lauderdale",-80.1373,26.1224,14],"atlanta":["Atlanta",-84.388,33.749,14],"charlotte":["Charlotte",-80.8431,35.2271,14],"raleigh":["Raleigh",-78.6382,35.7796,14],"nashville":["Nashville",-86.7816,36.1627,14],"memphis":["Memphis",-90.049,35.1495,14],"neworleans":["New Orleans",-90.0715,29.9511,14],"richmond":["Richmond",-77.436,37.5407,14],"charleston":["Charleston",-79.9311,32.7765,14],"savannah":["Savannah",-81.0998,32.0809,14],"virginiabeach":["Virginia Beach",-75.978,36.8529,14],"louisville":["Louisville",-85.7585,38.2527,14],"dallas":["Dallas",-96.797,32.7767,14],"fortworth":["Fort Worth",-97.3308,32.7555,14],"houston":["Houston",-95.3698,29.7604,14],"austin":["Austin",-97.7431,30.2672,14],"sanantonio":["San Antonio",-98.4936,29.4241,14],"elpaso":["El Paso",-106.485,31.7619,14],"okc":["Oklahoma City",-97.5164,35.4676,14],"tulsa":["Tulsa",-95.9928,36.154,14],"times":["Times Square",-73.9855,40.758,17],"empire":["Empire State Building",-73.9857,40.7484,17],"central":["Central Park",-73.9654,40.7829,14],"liberty":["Statue of Liberty",-74.0445,40.6892,17],"onewtc":["One World Trade Center",-74.0134,40.7127,17],"brooklynbridge":["Brooklyn Bridge",-73.9969,40.7061,15],"highline":["High Line",-74.0048,40.748,16],"grandcentral":["Grand Central Terminal",-73.9772,40.7527,17],"rockefeller":["Rockefeller Center",-73.9787,40.7587,17],"met":["Metropolitan Museum of Art",-73.9632,40.7794,17],"yankeestadium":["Yankee Stadium",-73.9262,40.8296,16],"coney":["Coney Island",-73.985,40.5749,15],"flushing":["Flushing Meadows Corona Park",-73.845,40.746,15],"statenferry":["Staten Island Ferry Terminal",-74.073,40.643,16],"sphere":["Las Vegas Sphere",-115.1616,36.1206,17],"bellagio":["Bellagio Fountains",-115.174,36.1127,17],"caesars":["Caesars Palace",-115.175,36.116,16],"luxor":["Luxor Las Vegas",-115.176,36.0955,17],"fremont":["Fremont Street Experience",-115.143,36.1697,17],"strat":["The STRAT",-115.155,36.1475,17],"allegiant":["Allegiant Stadium",-115.183,36.0908,16],"hooverbridge":["Mike O’Callaghan–Pat Tillman Memorial Bridge",-114.742,36.012,16],"watchman":["The Watchman",-112.991,37.189,14],"zionvisitor":["Zion Canyon Visitor Center",-112.986,37.2,16],"angels":["Angels Landing",-112.947,37.269,15],"narrows":["The Narrows (Temple of Sinawava)",-112.947,37.285,15],"ziontunnel":["Zion–Mount Carmel Tunnel",-112.964,37.213,15],"space":["Space Needle",-122.3493,47.6205,17],"willis":["Willis Tower",-87.6359,41.8789,17],"gateway":["Gateway Arch",-90.1847,38.6247,17],"capitol":["United States Capitol",-77.0091,38.8899,17],"lincoln":["Lincoln Memorial",-77.0502,38.8893,17],"fenway":["Fenway Park",-71.0972,42.3467,17],"independence":["Independence Hall",-75.15,39.9489,17],"southbeach":["South Beach",-80.13,25.78,15],"usa":["Contiguous United States",-98.5,39.5,4]});
 Object.assign(regions,{"nyc":[-74.26,40.49,-73.69,40.92],"manhattan":[-74.03,40.7,-73.9,40.88],"brooklyn":[-74.05,40.56,-73.83,40.74],"queens":[-73.97,40.54,-73.7,40.81],"bronx":[-73.94,40.78,-73.76,40.92],"staten":[-74.26,40.49,-74.05,40.65],"vegas":[-115.4,35.94,-114.95,36.34],"lakemead":[-114.85,35.98,-114.1,36.48],"redrock":[-115.57,36.05,-115.34,36.22],"zion":[-113.25,37.12,-112.85,37.53],"bryce":[-112.25,37.46,-112.05,37.72],"usa":[-125,24.4,-66.8,49.4]});
 const destinationGroups={"Northeast":["nyc","manhattan","brooklyn","queens","bronx","staten","boston","philadelphia","pittsburgh","buffalo","providence","newark","jerseycity"],"Southwest":["vegas","strip","vegasdowntown","hoover","lakemead","redrock","zion","zioncanyon","springdale","bryce","stgeorge","slc","phoenix","tucson","scottsdale","albuquerque","santafe","grandcanyon","page"],"Pacific and Mountain":["seattle","portland","sanjose","oakland","sacramento","fresno","santabarbara","anaheim","paloalto","denver","boulder","coloradosprings","boise","spokane","reno","honolulu","anchorage"],"Midwest":["chicago","detroit","minneapolis","stpaul","milwaukee","stlouis","kansascity","indianapolis","columbus","cleveland","cincinnati","omaha","desmoines"],"South and Atlantic":["dc","baltimore","miami","miamibeach","orlando","tampa","jacksonville","fortlauderdale","atlanta","charlotte","raleigh","nashville","memphis","neworleans","richmond","charleston","savannah","virginiabeach","louisville"],"Texas and Plains":["dallas","fortworth","houston","austin","sanantonio","elpaso","okc","tulsa"]};
+Object.assign(places,{"deathvalley":["Death Valley National Park",-117.13,36.51,10],"furnace":["Furnace Creek",-116.865,36.456,15],"badwater":["Badwater Basin",-116.825,36.23,15],"zabriskie":["Zabriskie Point",-116.811,36.42,16],"dantes":["Dante's View",-116.726,36.22,14],"mesquite":["Mesquite Flat Sand Dunes",-117.116,36.606,14],"stovepipe":["Stovepipe Wells",-117.147,36.606,15],"beatty":["Beatty, Nevada",-116.759,36.909,14],"dvjunction":["Death Valley Junction",-116.414,36.302,14],"panamint":["Panamint Springs",-117.477,36.339,14],"artists":["Artist's Palette",-116.743,36.363,15],"pahrump":["Pahrump, Nevada",-115.983,36.208,13],"dvdrive":["Death Valley scenic road corridor",-116.92,36.48,10],"yosemite":["Yosemite National Park",-119.59,37.74,11],"joshua":["Joshua Tree National Park",-116.18,33.87,11],"sequoia":["Sequoia National Park",-118.57,36.49,11],"moab":["Moab, Utah",-109.55,38.57,14],"arches":["Arches National Park",-109.59,38.73,11],"monument":["Monument Valley",-110.1,36.98,12]});
+Object.assign(regions,{deathvalley:[-118.05,35.65,-116.05,37.45],dvdrive:[-117.55,36.10,-115.90,37.05]});
+destinationGroups["Parks and scenic roads"]=["deathvalley","furnace","badwater","zabriskie","dantes","mesquite","stovepipe","beatty","dvjunction","panamint","artists","pahrump","dvdrive","yosemite","joshua","sequoia","moab","arches","monument"];
 let configuredToken='',photoBusy=false;
 let map,viewer,tiles,mode='map',active='downtown',tilted=true,ready=false;
 
@@ -37,8 +40,64 @@ function viewCenter(){
  if(mode==='photo'&&viewer){const v=viewer,canvas=v.scene.canvas;let p;try{p=v.scene.pickPositionSupported?v.scene.pickPosition(new Cesium.Cartesian2(canvas.clientWidth/2,canvas.clientHeight/2)):undefined}catch(_){}const cart=p?Cesium.Cartographic.fromCartesian(p):v.camera.positionCartographic;return {lon:Cesium.Math.toDegrees(cart.longitude),lat:Cesium.Math.toDegrees(cart.latitude),range:v.camera.positionCartographic.height<18000?1800:0}}
  return null
 }
+
+let roadsEnabled=true,roadLabels=null,roadTimer,roadAbort,roadGeneration=0,roadKey='',roadCache=new Map(),roadMarkers=[];
+function roadStatus(text){$('roadStatus').textContent=text}
+function clearRoads(){if(roadLabels)roadLabels.removeAll();for(const m of roadMarkers)m.remove();roadMarkers=[]}
+function scheduleRoads(){clearTimeout(roadTimer);roadTimer=setTimeout(loadRoads,850)}
+function roadView(){
+ const p=viewCenter();if(!p)return null;
+ const altitude=mode==='photo'&&viewer?Math.max(0,viewer.camera.positionCartographic.height):map?40075016/Math.pow(2,map.getZoom()):0;
+ if(altitude>85000)return null;
+ const radius=Math.max(1800,Math.min(15000,altitude*1.8));
+ return {...p,radius};
+}
+function routeStyle(ref){return /^I\s*[- ]?\d/i.test(ref)?'#1854a3':/^US\s*[- ]?\d/i.test(ref)?'#f5f5ef':'#276744'}
+function drawRoads(items){
+ clearRoads();if(!roadsEnabled||nightEnabled)return;
+ if(mode==='map'&&map&&ready){
+ for(const p of items){const el=document.createElement('span');el.className='route-shield';el.textContent=p.ref;el.style.background=routeStyle(p.ref);if(el.style.background==='rgb(245, 245, 239)')el.style.color='#15222a';roadMarkers.push(new maplibregl.Marker({element:el,anchor:'center'}).setLngLat([p.lon,p.lat]).addTo(map))}
+ }else if(mode==='photo'&&viewer){
+ if(!roadLabels){roadLabels=new Cesium.LabelCollection({scene:viewer.scene});viewer.scene.primitives.add(roadLabels)}
+ for(const p of items){
+ let height=0;try{const h=viewer.scene.sampleHeightSupported?viewer.scene.sampleHeight(Cesium.Cartographic.fromDegrees(p.lon,p.lat)):undefined;if(Number.isFinite(h))height=h;else continue;}catch(_){continue;}
+ const color=routeStyle(p.ref);
+ roadLabels.add({position:Cesium.Cartesian3.fromDegrees(p.lon,p.lat,height+5),text:p.ref,font:'bold 13px sans-serif',fillColor:color==='#f5f5ef'?Cesium.Color.BLACK:Cesium.Color.WHITE,showBackground:true,backgroundColor:Cesium.Color.fromCssColorString(color),backgroundPadding:new Cesium.Cartesian2(7,4),disableDepthTestDistance:Number.POSITIVE_INFINITY,scaleByDistance:new Cesium.NearFarScalar(200,1,40000,.65),distanceDisplayCondition:new Cesium.DistanceDisplayCondition(0,85000)});
+ }
+ viewer.scene.requestRender();
+ }
+}
+function parseRoads(elements,center){
+ const points=[],spacing=Math.max(450,center.radius/5),used=new Set();
+ for(const e of elements){
+ const ref=e.tags?.ref;if(!ref||!e.geometry?.length)continue;
+ for(const part of ref.split(';').map(v=>v.trim()).filter(Boolean).slice(0,3)){
+ for(const g of e.geometry){
+ if(!Number.isFinite(g.lon)||!Number.isFinite(g.lat))continue;
+ const x=(g.lon-center.lon)*111000*Math.cos(center.lat*Math.PI/180),y=(g.lat-center.lat)*111000;
+ if(Math.hypot(x,y)>center.radius)continue;
+ const k=part+':'+Math.round(x/spacing)+':'+Math.round(y/spacing);if(used.has(k))continue;used.add(k);points.push({ref:part,lon:g.lon,lat:g.lat,dist:Math.hypot(x,y),priority:e.tags.highway==='motorway'?0:1});
+ }
+ }
+ }
+ return points.sort((a,b)=>a.priority-b.priority||a.dist-b.dist).slice(0,60);
+}
+async function loadRoads(){
+ if(!roadsEnabled||nightEnabled){clearRoads();return}
+ const p=roadView();if(!p){clearRoads();roadStatus('Zoom closer to see route numbers.');return}
+ const key=mode+':'+Math.round(p.lon*100)+':'+Math.round(p.lat*100)+':'+Math.round(p.radius/2000);
+ if(key===roadKey&&roadCache.has(key)){drawRoads(roadCache.get(key));return}
+ roadKey=key;const id=++roadGeneration;roadAbort?.abort();clearRoads();
+ if(roadCache.has(key)){drawRoads(roadCache.get(key));roadStatus('Highway numbers · OpenStreetMap');return}
+ roadAbort=new AbortController();const ctrl=roadAbort,t=setTimeout(()=>ctrl.abort(),12000);
+ const query='[out:json][timeout:9];way(around:'+Math.round(p.radius)+','+p.lat.toFixed(5)+','+p.lon.toFixed(5)+')["highway"~"^(motorway|trunk|primary|secondary)$"]["ref"];out geom 600;';
+ roadStatus('Loading highway numbers…');
+ try{const response=await fetch('https://overpass-api.de/api/interpreter',{method:'POST',body:new URLSearchParams({data:query}),signal:ctrl.signal});if(!response.ok)throw Error('Road service unavailable');const j=await response.json();if(!Array.isArray(j.elements)||j.remark)throw Error('Incomplete road response');if(id!==roadGeneration||!roadsEnabled||nightEnabled)return;const items=parseRoads(j.elements,p);roadCache.set(key,items);if(roadCache.size>24)roadCache.delete(roadCache.keys().next().value);drawRoads(items);roadStatus(items.length?'Highway numbers · OpenStreetMap':'No numbered roads returned in this view.');}
+ catch(_){if(id===roadGeneration){roadKey='';roadStatus('Road labels temporarily unavailable. Move the map to retry.')}}finally{clearTimeout(t)}
+}
+
 function goPOI(p){if(p.key&&places[p.key]){jump(p.key);return}if(mode==='photo'&&viewer){viewer.camera.cancelFlight();viewer.camera.flyToBoundingSphere(new Cesium.BoundingSphere(Cesium.Cartesian3.fromDegrees(p.lon,p.lat),100),{offset:new Cesium.HeadingPitchRange(-.4,-.8,650),duration:1.2})}else if(map)map.flyTo({center:[p.lon,p.lat],zoom:17,pitch:tilted?62:0})}
-function schedulePOIs(){clearTimeout(poiTimer);poiTimer=setTimeout(()=>{updateLabels();loadPOIs()},700)}
+function schedulePOIs(){scheduleRoads();clearTimeout(poiTimer);poiTimer=setTimeout(()=>{updateLabels();loadPOIs()},700)}
 async function loadPOIs(){
  if(!labelsEnabled||nightEnabled)return;const center=viewCenter();if(!center||!center.range)return;
  const {lon,lat,range}=center;if(!Number.isFinite(lon)||!Number.isFinite(lat)||Math.abs(lat)>85)return;
@@ -88,7 +147,7 @@ function simulatedNightShader(){
  });
  return nightShader;
 }
-async function applyNight(){
+async function applyNight(){clearRoads();++roadGeneration;roadAbort?.abort();roadKey='';
  const epoch=++nightEpoch;nightEnabled=viewLighting==='satellite';syncLighting();
  if(!viewer||mode!=='photo'){if(viewLighting!=='day'){viewLighting='day';nightEnabled=false;syncLighting();status('Open photorealistic mode first.')}return;}
  const v=viewer,g=v.scene.globe;
@@ -254,6 +313,7 @@ window.visualViewport?.addEventListener('scroll',syncViewport);
 window.addEventListener('orientationchange',syncViewport);
 window.addEventListener('pageshow',syncViewport);
 syncViewport();applyGraphics();
+$('highwayLabels').onclick=()=>{roadsEnabled=!roadsEnabled;toggle('highwayLabels',roadsEnabled);++roadGeneration;roadAbort?.abort();clearTimeout(roadTimer);clearRoads();roadKey='';if(roadsEnabled)scheduleRoads();else roadStatus('')};
 $('landmarkLabels').onclick=()=>{labelsEnabled=!labelsEnabled;toggle('landmarkLabels',labelsEnabled);if(!labelsEnabled){++poiGeneration;poiAbort?.abort()}updateLabels();if(labelsEnabled)schedulePOIs()};
 document.querySelectorAll('[data-lighting]').forEach(b=>b.onclick=()=>{viewLighting=b.dataset.lighting;applyNight()});syncLighting();
 $('openPanel').onclick=()=>showPanel(!$('panel').classList.contains('open'));$('closePanel').onclick=()=>{showPanel(false);$('openPanel').focus({preventScroll:true})};$('perspective').onclick=()=>{tilted=!tilted;toggle('perspective',tilted);if(mode==='map')map?.easeTo({pitch:tilted?62:0,bearing:tilted?-28:0});else if(viewer){viewer.camera.cancelFlight();viewer.camera.setView({orientation:{heading:viewer.camera.heading,pitch:tilted?-.8:-Math.PI/2,roll:0}})}};
