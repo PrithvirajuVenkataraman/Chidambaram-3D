@@ -89,6 +89,13 @@
         box(g,x,7.1,-8.2,1.1,11.5,1,m.sand);
         box(g,x,7.1,8.2,1.1,11.5,1,m.sand);
       }
+      // Batch small decorative niches to limit GPU draw calls on mobile.
+      const nichePoints=[],statuePoints=[],headPoints=[];
+      function instanced(parent,geo,ma,points){
+        const mesh=new T.InstancedMesh(geo,ma,points.length),d=new T.Object3D();
+        points.forEach((p,i)=>{d.position.set(p[0],p[1],p[2]);d.updateMatrix();mesh.setMatrixAt(i,d.matrix)});
+        mesh.instanceMatrix.needsUpdate=true;mesh.frustumCulled=false;parent.add(mesh);
+      }
       // Seven progressively smaller sculpted levels above a stone base.
       for(let j=0;j<7;j++){
         const y=15.7+j*4.6, w=33-j*2.65,d=16.8-j*1.1;
@@ -100,15 +107,18 @@
           const px=-w/2+1.65+(w-3.3)*k/(count-1);
           for(const side of [-1,1]){
             // Small recessed sculptural niches. Decorative, not documented statues.
-            box(g,px,y,.5*side*d,1.6,2.7,.6,m.shadow);
-            box(g,px,y,.5*side*d+side*.42,1.05,1.95,.7,k%3===0?m.bronze:m.sand);
-            cylinder(g,px,y+1.08,.5*side*d+side*.65,.32,.36,.65,m.light);
+            nichePoints.push([px,y,.5*side*d]);
+            statuePoints.push([px,y,.5*side*d+side*.42]);
+            headPoints.push([px,y+1.08,.5*side*d+side*.65]);
           }
         }
         for(const side of [-1,1]){
           box(g,side*(w/2-.75),y,0,1.1,3.1,d,m.sand);
         }
       }
+      instanced(g,cuboid(1.6,2.7,.6),m.shadow,nichePoints);
+      instanced(g,cuboid(1.05,1.95,.7),m.sand,statuePoints);
+      instanced(g,new T.CylinderGeometry(.32,.36,.65,6),m.light,headPoints);
       box(g,0,48.45,0,15.5,1.4,6,m.terracotta);
       for(let i=-2;i<=2;i++){
         cylinder(g,i*3.0,50,0,.5,.75,2.0,m.gold);
