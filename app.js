@@ -40,6 +40,50 @@ places=(d.elements||[]).filter(x=>Number.isFinite(x.lon)&&Number.isFinite(x.lat)
 map.getSource('places').setData({type:'FeatureCollection',features:places.map(x=>feat({type:'Point',coordinates:x.coords},{name:x.name}))});
 status(places.length+' regional settlements mapped. The taluk boundary requires official verification.')}
 catch(e){status('Basemap ready. Live settlement search temporarily unavailable.')}} 
+let heritageVisible=true;
+function installHeritage() {
+  try {
+    if(typeof window.addChidambaramLandmarks!=='function') {
+      status('Map loaded. The optional heritage model script is unavailable.');
+      return;
+    }
+    const success=window.addChidambaramLandmarks(map);
+    if(success && map.getLayer('chidambaram-heritage'))
+      map.setLayoutProperty('chidambaram-heritage','visibility',heritageVisible?'visible':'none');
+    if(!success) status('Map loaded. The Three.js landmark model is unavailable.');
+  } catch(e) {
+    console.warn('Heritage landmark initialization error',e);
+    status('Map loaded, but the heritage model could not start: '+e.message);
+  }
+}
+$('temple').onclick=()=>{
+  const t=window.chidambaramTempleCenter||[79.69333,11.39944];
+  map.flyTo({center:t,zoom:17.25,pitch:62,bearing:-30,duration:1700});
+  if(innerWidth<700)$('panel').classList.add('hidden');
+};
+$('heritage').onclick=()=>{
+  heritageVisible=!heritageVisible;
+  $('heritage').classList.toggle('on',heritageVisible);
+  $('heritage').setAttribute('aria-checked',String(heritageVisible));
+  if(map.getLayer('chidambaram-heritage'))map.setLayoutProperty('chidambaram-heritage','visibility',heritageVisible?'visible':'none');
+  status(heritageVisible?'Illustrative heritage model visible.':'Illustrative heritage model hidden.');
+};
+function ready(){
+  if(initialized)return;
+  initialized=true;
+  network('Map ready');
+  try {
+    layers();
+    installHeritage();
+    geographic();
+  } catch(e) {
+    console.error('Overlay initialization error',e);
+    status('Basemap loaded, but overlays failed: '+e.message);
+  }
+}
+map.once('load',ready);
+map.once('style.load',()=>{if(!initialized&&map.isStyleLoaded())ready()});
+setTimeout(()=>{if(!initialized){network('Map loading slowly');status('Map tiles are taking longer than expected. Check your connection.')}},12000);
 $('search').oninput=()=>{const q=$('search').value.toLowerCase().trim(),box=$('results');box.replaceChildren();if(!q)return;const found=places.filter(x=>(x.name+' '+x.ta).toLowerCase().includes(q)).slice(0,7);if(!found.length){const n=document.createElement('p');n.className='hint';n.textContent=places.length?'No matching place':'Settlement data is loading or unavailable';box.append(n)}for(const x of found){const b=document.createElement('button');b.textContent=x.name+(x.ta?' · '+x.ta:'');b.onclick=()=>{map.flyTo({center:x.coords,zoom:15,pitch:55});box.replaceChildren();$('search').value=x.name;if(innerWidth<700)$('panel').classList.add('hidden')};box.append(b)}};
 $('load').onclick=()=>{if(map.getZoom()<14){map.flyTo({zoom:16,pitch:62,bearing:-25,duration:1200});status('Zooming closer. 3D buildings appear automatically where building footprints are mapped.')}else{map.easeTo({pitch:62,bearing:-25,duration:900});status('3D building layer enabled. Buildings only appear where source data contains footprints.')}};
 
