@@ -1,80 +1,56 @@
-# Chidambaram 3D
+# SoCal Atlas | Southern California 3D
 
-Interactive map prototype for Chidambaram Taluk, Tamil Nadu, India.
+A map project covering Los Angeles County and neighbouring Irvine in Orange County. Includes Downtown Los Angeles, Long Beach, Santa Monica, Irvine, and several additional points of interest.
 
-## Live preview
+## What works without an account
 
-After deployment, open the Vercel URL in a mobile or desktop browser. No login is needed for public access.
+- Full-screen responsive MapLibre interactive map based on OpenFreeMap vector tiles.
+- Real map streets, major labels, coastlines, and 3D extrusions where OpenMapTiles contains building footprints.
+- Destination shortcuts for DTLA, Long Beach, Santa Monica, Irvine and an LA County overview.
+- Zoom, rotate, 2D/3D camera and basic location search across featured locations.
+- Optional, zoom-limited county building footprints: LA County GIS and Orange County GIS. The data requests depend on live public services; overlays fall back to OSM buildings when unavailable.
 
-## Features
+**Important:** Building coverage and heights vary. The county `HEIGHT` / `Height` attributes have not been independently verified for unit consistency, so the survey overlay **provisionally assumes feet** and converts to metres. Some data might be truncated at 1,000 records per request. The view is a prototype, not a validated building-height analysis tool.
 
-- Interactive pan, zoom, rotate and tilt with MapLibre GL JS.
-- An OpenStreetMap base map with mapped roads and waterways.
-- Attempts to find the Chidambaram Taluk administrative boundary and settlement points in OpenStreetMap.
-- Search mapped settlements after they load.
-- Local extruded 3D buildings and mapped trees on demand at zoom level 14 or higher.
-- Day/night brightness and selectable 2D/3D views.
+## Photorealistic option
+
+Choose **Photorealistic** and provide a Cesium ion token for which **Google Photorealistic 3D Tiles** access is enabled. CesiumJS streams photo-textured 3D imagery rather than making up detailed buildings. The tile provider, not this project, determines geographic coverage and imagery age.
+
+- [Create an ion account / access tokens](https://ion.cesium.com/tokens)
+- [Cesium's Google Photorealistic 3D Tiles guide](https://cesium.com/learn/cesiumjs-learn/cesiumjs-photorealistic-3d-tiles)
+- [Cesium ion pricing and quotas](https://cesium.com/platform/cesium-ion/pricing/)
+
+This is **optional**, and it may have usage quotas or charges depending on plan and use. No access token is bundled, hardcoded or committed. User-entered tokens are kept in memory for the browser session only. A token is still visible to the third-party Cesium ion service and browser developer tools; use a scoped and domain-restricted token. Do **not** paste an account password.
 
 ## Run locally
-
-Open a terminal at the repository root:
 
 ```sh
 python -m http.server 8000
 ```
 
-Visit http://localhost:8000.
+Open http://localhost:8000. A network connection is required for the maps and tile libraries.
 
-## Deploy to Vercel
+## Host on Vercel
 
-Import this GitHub repository in Vercel, select **Other** as the framework, leave the build command blank and use the repository root as the output directory. Deploy the `main` branch once the change is merged.
+The existing Chidambaram-3D repository now hosts SoCal Atlas on main. Its former application is preserved in archive/chidambaram-v0.4. Existing Vercel Git integration can deploy main automatically. Use Other framework, no build command, root output.
 
-## Limitations
+No build tools, database, or environment variables are required for the default viewer. The advanced viewer requires the visitor's own Cesium ion access token. Set domain restrictions to include the deployment domain.
 
-This is a geographic prototype, **not** a verified complete or photorealistic digital twin of Chidambaram Taluk. The administrative boundary is discovered from OSM relations and must be checked against official records; the boundary may fail to load. Building footprints and village locations depend on OSM coverage. Missing heights are estimated. Satellite photogrammetry, terrain elevation, realistic temples and traffic simulations are not included.
+## Data provenance and limitations
 
-Data is loaded live from third-party services. Public OpenStreetMap raster tiles and the Overpass API are rate-limited and **not appropriate for large-scale production traffic or bulk retrieval**. For wider use, host properly licensed map tiles and preprocess geospatial extracts. Maintain OpenStreetMap attribution and comply with ODbL and service policies.
+- OpenFreeMap basemap and OpenMapTiles schema: https://openfreemap.org/quick_start/
+- OpenStreetMap contributor attribution and ODbL terms: https://www.openstreetmap.org/copyright
+- LA County building footprints: https://dpw.gis.lacounty.gov/dpw/rest/services/buildingfootprints/MapServer/0
+- Orange County 2026 building footprints: https://ocgis.com/survey/rest/services/Basemaps/Orange_County_Basemap_2026/MapServer/26
+- LA County source portal terms: https://egis-lacounty.hub.arcgis.com/pages/terms-of-use
+- Orange County open data: https://data-ocpw.opendata.arcgis.com/
+- Cesium ion and Google tiles are third-party sources with separate licensing/usage requirements.
 
+**Coverage** means the camera can navigate the whole area, **not** that every structure has a complete 3D model. The free base map is generalized and the county GIS overlay is only requested around the current viewpoint when zoomed in. A truly photorealistic mode requires a valid Cesium ion token and photo tiles available at the chosen location. No real-time traffic or detailed interiors are included.
 
-## Heritage scene v0.2 (experimental)
+## Debugging
 
-The earlier small stylized temple placeholder has been replaced with a more detailed procedural Three.js scene around the Nataraja Temple coordinate. It now includes:
-
-- A much larger walled compound and four distinct gopuram gateways.
-- Seven tiered decorative superstructures with recessed niche reliefs.
-- Open colonnaded mandapams, multiple stone shrines and a golden-roofed central pavilion.
-- A stepped, stylized water tank referencing the Sivaganga tank.
-- Stone courtyard paths, trees, warm stone materials and directional lighting.
-- Efficient GPU instancing for decorative gateways and hall columns.
-
-**Important accuracy disclaimer:** This is a visual heritage study. The compound size, orientations, hall placement, sculptural forms, roof detailing and landscape are approximate and should not be treated as measured or historically authoritative. The landmark can overlap OpenStreetMap buildings and should not be used for site navigation. Accurate photogrammetry, textures and sculpture models require external source data, permissions and a much larger modelling effort.
-
-### See the new model
-
-After Vercel deploys the latest main commit, hard refresh the site, select **Nataraja Temple · 3D** and turn on **Heritage landmark model**. Rotate and zoom; toggle the model off to inspect the underlying map. On a phone, use the same destination button.
-
-### Remaining work
-
-Complete taluk boundaries and villages need authoritative validation. Most town buildings are still tile-derived extrusions with estimated heights. Terrain, detailed photogrammetry, roads, trees and architecture across the rest of the taluk remain future work.
-
-## Temple reference-based refinement (v0.3)
-
-The heritage layer now differentiates the four gateways with slightly different material and proportional treatments, adds recessed sculptural niches and ornamental pilasters, and refines the tank steps and stone lamp posts. The broad north-side composition places an illustrative Sivaganga tank between a western Devi shrine pavilion and an eastern Raj Sabha hall, matching the **relative** arrangement described in temple architectural plans.
-
-**Not a measured reconstruction:** The gopuram sculpture and colours, courtyard dimensions, individual shrine coordinates, and decorative finishes remain artist-generated approximations. The water tank and surrounding structures may not match their exact survey coordinates. No photogrammetry or official measured plan has been integrated. For better fidelity, replace the procedural meshes with properly licensed, reference-photographed or surveyed glTF models.
-
-## Source-backed material pass (v0.4)
-
-This version includes an optional photographic 2.5D face on the **east** gopuram. The photo is [East Gopuram, Nataraja Temple, Chidambaram](https://commons.wikimedia.org/wiki/File:Chidambaram_Nataraja_temple_East_Gopuram.JPG), photographed by **BishkekRocks**, 24 August 2008, under **CC BY-SA 3.0**. The facade is canvas-cropped and alpha-masked at runtime, and might not load if the Wikimedia image server or cross-origin access is unavailable. The original work and licence remain available by link in the app. The procedural gateway remains visible if the photograph fails.
-
-Stone, sandstone and terracotta now use deterministic procedural surface-grain maps, which need no remote downloads. These provide visual texture, **not** historically surveyed surface detail.
-
-### What has not been achieved
-
-- No official survey geometry or photogrammetry scan has been acquired.
-- This app does **not** have an authentic, fully textured 3D model of Nataraja Temple.
-- The east facade is an image plane, not a geometry reconstruction. Viewing it from the side or back does not reveal real architectural depth.
-- Building coordinates, landmarks and roof shapes still require measured or licensed source assets.
-- Live Vercel browser/WebGL performance has not been verified in this update.
-
-To produce an accurate digital twin rather than a plausible visualization, use calibrated photographs from many angles, survey/control points, and specialist 3D reconstruction tools. Avoid treating aesthetic improvement as a fidelity guarantee.
+- If the map is white, check the browser console and network requests for MapLibre/OpenFreeMap access.
+- If GIS data fails to load, toggle the county survey layer off to keep the free 3D buildings.
+- If Google photoreal tiles fail, verify Cesium ion entitlements and quota, and check the console.
+- On mobile, open the map panel using the menu icon. Chrome and Safari need WebGL.

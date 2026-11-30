@@ -1,90 +1,30 @@
 (()=>{'use strict';
-const $=id=>document.getElementById(id);
-const status=s=>{$('status').textContent=s},network=s=>{$('net').textContent=s};
-const fail=s=>{$('failure-text').textContent=s;$('failure').hidden=false;network('Map unavailable')};
-if(!window.maplibregl || typeof maplibregl.Map !== 'function'){fail('The MapLibre library did not load. Check your connection and reload.');return}
-const town=[79.695,11.398],blank=()=>({type:'FeatureCollection',features:[]}),feat=(geometry,properties={})=>({type:'Feature',geometry,properties});
-let map,range=null,places=[],busy=false,night=false,initialized=false;
-try{map=new maplibregl.Map({container:'map',center:town,zoom:11.1,pitch:42,bearing:-18,maxPitch:75,attributionControl:true,antialias:true,style:'https://tiles.openfreemap.org/styles/liberty'});network('Loading map tiles')}
-catch(e){fail('Map initialization failed: '+e.message);return}
-const fit=()=>range?map.fitBounds(range,{padding:innerWidth<700?36:85,pitch:20,bearing:0,duration:1300}):map.flyTo({center:town,zoom:11.1,pitch:25,bearing:0,duration:1300});
-$('home').onclick=fit;$('town').onclick=()=>{map.flyTo({center:town,zoom:16,pitch:60,bearing:-20,duration:1500});if(innerWidth<700)$('panel').classList.add('hidden')};
-$('plus').onclick=()=>map.zoomIn();$('minus').onclick=()=>map.zoomOut();$('north').onclick=()=>map.easeTo({pitch:0,bearing:0});
-$('close').onclick=()=>$('panel').classList.add('hidden');$('open').onclick=()=>$('panel').classList.remove('hidden');
-function perspective(on){map.easeTo({pitch:on?60:0,bearing:on?-15:0});$('view2').classList.toggle('active',!on);$('view3').classList.toggle('active',on)}
-$('view2').onclick=()=>perspective(false);$('view3').onclick=()=>perspective(true);
-$('night').onclick=()=>{night=!night;$('night').classList.toggle('on',night);$('night').setAttribute('aria-checked',String(night));if(map.getLayer('background'))map.setPaintProperty('background','background-color',night?'#172b37':'#f3eee2');if(map.getLayer('chidambaram-buildings-3d'))map.setPaintProperty('chidambaram-buildings-3d','fill-extrusion-color',night?'#88969e':'#c9b18e')};
-map.on('move',()=>{const p=map.getCenter();$('coords').textContent=p.lat.toFixed(4)+'° N · '+p.lng.toFixed(4)+'° E'});
-map.on('error',e=>{console.warn('Map resource warning',e.error||e);if(!initialized)status('Map tiles are delayed. Check your connection.')});
-async function query(q){let last;for(const url of ['https://overpass.kumi.systems/api/interpreter','https://overpass-api.de/api/interpreter']){const c=new AbortController(),timer=setTimeout(()=>c.abort(),20000);try{const r=await fetch(url,{method:'POST',body:new URLSearchParams({data:q}),signal:c.signal});if(!r.ok)throw Error('HTTP '+r.status);return await r.json()}catch(e){last=e}finally{clearTimeout(timer)}}throw last||Error('Data service unavailable')}
-function layers(){
-const src=map.getSource('openmaptiles');
-if(src){
-const firstLabel=(map.getStyle()?.layers||[]).find(x=>x.type==='symbol')?.id;
-map.addLayer({id:'chidambaram-buildings-3d',type:'fill-extrusion',source:'openmaptiles','source-layer':'building',minzoom:13,paint:{'fill-extrusion-color':'#c9b18e','fill-extrusion-height':['coalesce',['to-number',['get','render_height']],['to-number',['get','height']],9],'fill-extrusion-base':['coalesce',['to-number',['get','render_min_height']],0],'fill-extrusion-opacity':0.91}},firstLabel);
-}
-for(const id of ['boundary','places','trees'])map.addSource(id,{type:'geojson',data:blank()});
-map.addLayer({id:'boundary-line',type:'line',source:'boundary',paint:{'line-color':'#e8bb69','line-width':3,'line-dasharray':[2,1]}});
-
-map.addLayer({id:'trees',type:'circle',source:'trees',minzoom:14,paint:{'circle-radius':4,'circle-color':'#237642'}});
-map.addLayer({id:'places',type:'circle',source:'places',paint:{'circle-radius':5,'circle-color':'#d9b675','circle-stroke-color':'#254533','circle-stroke-width':2}});
-for(const id of ['places','chidambaram-buildings-3d']){if(!map.getLayer(id))continue;map.on('click',id,e=>{const p=e.features?.[0]?.properties;if(!p)return;const node=document.createElement('div');const title=document.createElement('strong');title.textContent=p.name||'Mapped feature';node.append(title);if(p.height){const para=document.createElement('p');para.textContent='Height '+p.height+' m'+(p.estimated?' (estimated)':'');node.append(para)}new maplibregl.Popup().setLngLat(e.lngLat).setDOMContent(node).addTo(map)})}}
-async function geographic(){status('3D vector map ready. Looking for administrative boundary and settlements…');
-try{const d=await query('[out:json][timeout:25];relation[boundary=administrative][name~"^Chidambaram( Taluk| Subdistrict)?$",i](11.0,79.2,11.8,80.2);out tags geom bb;');
-const rel=(d.elements||[]).filter(e=>e.type==='relation'&&e.members?.length&&/taluk|subdistrict/i.test(JSON.stringify(e.tags||{})));
-if(rel.length===1){const r=rel[0],out=r.members.filter(m=>m.role==='outer'&&m.geometry?.length);
-if(out.length){map.getSource('boundary').setData({type:'FeatureCollection',features:out.map(m=>feat({type:'LineString',coordinates:m.geometry.map(x=>[x.lon,x.lat])}))});const b=r.bounds;if(b&&[b.minlon,b.minlat,b.maxlon,b.maxlat].every(Number.isFinite))range=[[b.minlon,b.minlat],[b.maxlon,b.maxlat]]}}}
-catch(e){console.warn('Boundary request failed',e)}
-try{const d=await query('[out:json][timeout:25];node[place~"^(town|village|hamlet)$"][name](11.0,79.2,11.8,80.2);out body;');
-places=(d.elements||[]).filter(x=>Number.isFinite(x.lon)&&Number.isFinite(x.lat)&&x.tags?.name).map(x=>({name:x.tags.name,ta:x.tags['name:ta']||'',coords:[x.lon,x.lat]}));
-map.getSource('places').setData({type:'FeatureCollection',features:places.map(x=>feat({type:'Point',coordinates:x.coords},{name:x.name}))});
-status(places.length+' regional settlements mapped. The taluk boundary requires official verification.')}
-catch(e){status('Basemap ready. Live settlement search temporarily unavailable.')}} 
-let heritageVisible=true;
-function installHeritage() {
-  try {
-    if(typeof window.addChidambaramLandmarks!=='function') {
-      status('Map loaded. The optional heritage model script is unavailable.');
-      return;
-    }
-    const success=window.addChidambaramLandmarks(map);
-    if(success && map.getLayer('chidambaram-heritage'))
-      map.setLayoutProperty('chidambaram-heritage','visibility',heritageVisible?'visible':'none');
-    if(!success) status('Map loaded. The Three.js landmark model is unavailable.');
-  } catch(e) {
-    console.warn('Heritage landmark initialization error',e);
-    status('Map loaded, but the heritage model could not start: '+e.message);
-  }
-}
-$('temple').onclick=()=>{
-  const t=window.chidambaramTempleCenter||[79.69333,11.39944];
-  map.flyTo({center:t,zoom:17.25,pitch:62,bearing:-30,duration:1700});
-  if(innerWidth<700)$('panel').classList.add('hidden');
-};
-$('heritage').onclick=()=>{
-  heritageVisible=!heritageVisible;
-  $('heritage').classList.toggle('on',heritageVisible);
-  $('heritage').setAttribute('aria-checked',String(heritageVisible));
-  if(map.getLayer('chidambaram-heritage'))map.setLayoutProperty('chidambaram-heritage','visibility',heritageVisible?'visible':'none');
-  status(heritageVisible?'Illustrative heritage model visible.':'Illustrative heritage model hidden.');
-};
-function ready(){
-  if(initialized)return;
-  initialized=true;
-  network('Map ready');
-  try {
-    layers();
-    installHeritage();
-    geographic();
-  } catch(e) {
-    console.error('Overlay initialization error',e);
-    status('Basemap loaded, but overlays failed: '+e.message);
-  }
-}
-map.once('load',ready);
-map.once('style.load',()=>{if(!initialized&&map.isStyleLoaded())ready()});
-setTimeout(()=>{if(!initialized){network('Map loading slowly');status('Map tiles are taking longer than expected. Check your connection.')}},12000);
-$('search').oninput=()=>{const q=$('search').value.toLowerCase().trim(),box=$('results');box.replaceChildren();if(!q)return;const found=places.filter(x=>(x.name+' '+x.ta).toLowerCase().includes(q)).slice(0,7);if(!found.length){const n=document.createElement('p');n.className='hint';n.textContent=places.length?'No matching place':'Settlement data is loading or unavailable';box.append(n)}for(const x of found){const b=document.createElement('button');b.textContent=x.name+(x.ta?' · '+x.ta:'');b.onclick=()=>{map.flyTo({center:x.coords,zoom:15,pitch:55});box.replaceChildren();$('search').value=x.name;if(innerWidth<700)$('panel').classList.add('hidden')};box.append(b)}};
-$('load').onclick=()=>{if(map.getZoom()<14){map.flyTo({zoom:16,pitch:62,bearing:-25,duration:1200});status('Zooming closer. 3D buildings appear automatically where building footprints are mapped.')}else{map.easeTo({pitch:62,bearing:-25,duration:900});status('3D building layer enabled. Buildings only appear where source data contains footprints.')}};
-
+const $=id=>document.getElementById(id),status=s=>$('status').textContent=s,chip=s=>$('statusChip').textContent=s;
+const places={downtown:['Downtown Los Angeles',-118.2499,34.0505,16.2],longbeach:['Long Beach',-118.1885,33.7684,15.7],santamonica:['Santa Monica',-118.4961,34.0112,15.7],irvine:['Irvine',-117.8265,33.6846,15.5],county:['Los Angeles County and Irvine',-118.3,34.18,9],hollywood:['Hollywood',-118.3268,34.1016,16],griffith:['Griffith Observatory',-118.3004,34.1184,16],ucla:['UCLA',-118.4452,34.0689,16],csulb:['Cal State Long Beach',-118.1128,33.7838,16],uci:['UC Irvine',-117.8443,33.6405,16],spectrum:['Irvine Spectrum',-117.7415,33.6493,16],pier:['Santa Monica Pier',-118.4963,34.0094,16.5],malibu:['Malibu',-118.7798,34.0259,15],pasadena:['Pasadena',-118.1445,34.1478,16],lax:['Los Angeles International Airport',-118.4085,33.9416,15],palmdale:['Palmdale',-118.1165,34.5794,15],lancaster:['Lancaster',-118.1542,34.6868,15]};
+let map,viewer,tiles,mode='map',active='downtown',tilted=true,survey=false,request=0,timer,ready=false,abort;
+const blank=()=>({type:'FeatureCollection',features:[]});
+const toggle=(id,on)=>{$(id).classList.toggle('on',on);$(id).setAttribute('aria-checked',String(on))};
+const showPanel=on=>$('panel').classList.toggle('open',on);
+function jump(k){if(!places[k])return;active=k;const p=places[k];document.querySelectorAll('.destination').forEach(b=>b.classList.toggle('active',b.dataset.place===k));if(mode==='photo'&&viewer){if(k==='county')viewer.camera.flyTo({destination:Cesium.Rectangle.fromDegrees(-119.1,33.35,-117.55,34.85)});else{const target=Cesium.Cartesian3.fromDegrees(p[1],p[2]);viewer.camera.flyToBoundingSphere(new Cesium.BoundingSphere(target,200),{offset:new Cesium.HeadingPitchRange(-.45,-.8,1200),duration:1.8});}}else if(map){if(k==='county')map.fitBounds([[-119.1,33.35],[-117.55,34.85]],{padding:45,pitch:0,bearing:0});else map.flyTo({center:p.slice(1,3),zoom:p[3],pitch:tilted?62:0,bearing:tilted?-28:0});}if(innerWidth<800)showPanel(false)}
+function mapInit(){if(typeof window.maplibregl?.Map!=='function'){chip('MAP UNAVAILABLE');status('Map library failed to load. Check the connection and reload.');return}
+try{map=new maplibregl.Map({container:'map',style:'https://tiles.openfreemap.org/styles/liberty',center:places.downtown.slice(1,3),zoom:16.2,pitch:62,bearing:-28,maxPitch:75,antialias:true});}catch(e){status('WebGL initialization failed: '+e.message);chip('MAP UNAVAILABLE');return}
+map.on('error',e=>{console.warn(e.error||e);if(!ready)status('Map tiles delayed. Check the connection.')});
+map.once('load',()=>{try{const style=map.getStyle();const first=style.layers.find(l=>l.type==='symbol')?.id;const source=Object.keys(style.sources).find(k=>k==='openmaptiles')||Object.keys(style.sources).find(k=>style.sources[k].type==='vector');
+if(source){for(const l of style.layers.filter(l=>l.type==='fill-extrusion'&&l['source-layer']==='building'))map.setLayoutProperty(l.id,'visibility','none');
+map.addLayer({id:'socal-buildings',type:'fill-extrusion',source,'source-layer':'building',minzoom:13,paint:{'fill-extrusion-color':['interpolate',['linear'],['to-number',['get','render_height'],8],0,'#d8c9af',30,'#aebcc4',120,'#849bad',300,'#c4cdd2'],'fill-extrusion-height':['max',0,['to-number',['get','render_height'],['to-number',['get','height'],7]]],'fill-extrusion-base':['max',0,['to-number',['get','render_min_height'],0]],'fill-extrusion-opacity':0.95}},first)}
+map.addSource('survey',{type:'geojson',data:blank()});map.addLayer({id:'survey-buildings',type:'fill-extrusion',source:'survey',minzoom:15,paint:{'fill-extrusion-color':'#c6b79f','fill-extrusion-height':['get','h'],'fill-extrusion-opacity':.94}},first);ready=true;chip('3D MAP READY');status('Map ready. Building geometry is based on mapped footprints; heights may be estimated.');if(survey)schedule();}catch(e){status('Map overlay failed: '+e.message);console.error(e)}});
+map.on('move',()=>{const c=map.getCenter();$('locationPill').textContent=c.lat.toFixed(4)+'° N · '+Math.abs(c.lng).toFixed(4)+'° W'});map.on('moveend',schedule);setTimeout(()=>{if(!ready)status('Map still loading. External tile services may be unavailable.')},14000)}
+function clearSurvey(){if(map?.getSource('survey'))map.getSource('survey').setData(blank());if(map?.getLayer('socal-buildings'))map.setLayoutProperty('socal-buildings','visibility','visible')}
+function schedule(){clearTimeout(timer);if(survey&&ready&&mode==='map')timer=setTimeout(loadSurvey,550)}
+async function loadSurvey(){if(!survey||!ready||mode!=='map')return;const id=++request;abort?.abort();clearSurvey();if(map.getZoom()<15){status('Zoom to street level to load county footprints.');return}const c=map.getCenter(),b=map.getBounds(),d=.0035;const orange=c.lng>-118.03&&c.lat<33.95;const endpoint=orange?'https://ocgis.com/survey/rest/services/Basemaps/Orange_County_Basemap_2026/MapServer/26/query':'https://dpw.gis.lacounty.gov/dpw/rest/services/buildingfootprints/MapServer/0/query';const geom={xmin:Math.max(b.getWest(),c.lng-d),ymin:Math.max(b.getSouth(),c.lat-d),xmax:Math.min(b.getEast(),c.lng+d),ymax:Math.min(b.getNorth(),c.lat+d),spatialReference:{wkid:4326}};const q=new URLSearchParams({f:'geojson',where:'1=1',geometry:JSON.stringify(geom),geometryType:'esriGeometryEnvelope',inSR:'4326',outSR:'4326',spatialRel:'esriSpatialRelIntersects',outFields:'*',returnGeometry:'true',resultRecordCount:'1000'});abort=new AbortController();const ctrl=abort,t=setTimeout(()=>ctrl.abort(),15000);status('Loading county building outlines…');try{const r=await fetch(endpoint+'?'+q,{signal:ctrl.signal});if(!r.ok)throw Error('HTTP '+r.status);const j=await r.json();if(j.error)throw Error(j.error.message);if(id!==request||!survey)return;const fs=(j.features||[]).filter(f=>['Polygon','MultiPolygon'].includes(f.geometry?.type)).map(f=>({...f,properties:{h:7}}));map.getSource('survey').setData({type:'FeatureCollection',features:fs});status(fs.length+' county footprints loaded. Survey height units are unverified; 7 m illustrative height used. Base map retained.');}catch(e){if(id===request&&survey)status('County service unavailable. Standard 3D map remains active.')}finally{clearTimeout(t)}}
+function modal(on){$('modalBackdrop').hidden=!on;if(on)$('modalStatus').textContent=''}
+let cesiumLoad;
+function loadCesium(){if(window.Cesium)return Promise.resolve();if(cesiumLoad)return cesiumLoad;cesiumLoad=new Promise((resolve,reject)=>{const base='https://cesium.com/downloads/cesiumjs/releases/1.132/Build/Cesium/';window.CESIUM_BASE_URL=base;const css=document.createElement('link');css.rel='stylesheet';css.href=base+'Widgets/widgets.css';document.head.append(css);const js=document.createElement('script');js.src=base+'Cesium.js';js.onload=resolve;js.onerror=()=>{js.remove();cesiumLoad=null;reject(Error('Cesium library unavailable'))};document.head.append(js)});return cesiumLoad}
+async function photo(){const token=$('ionToken').value.trim();if(!token){$('modalStatus').textContent='Enter a scoped Cesium ion token.';return}$('startCesium').disabled=true;$('modalStatus').textContent='Connecting to photo-textured 3D tiles…';try{await loadCesium();Cesium.Ion.defaultAccessToken=token;if(!viewer){$('cesium').hidden=false;viewer=new Cesium.Viewer('cesium',{globe:false,baseLayer:false,animation:false,timeline:false,geocoder:false,homeButton:false,navigationHelpButton:false,sceneModePicker:false,baseLayerPicker:false,fullscreenButton:false,infoBox:false,selectionIndicator:false,requestRenderMode:true});}
+if(tiles){viewer.scene.primitives.remove(tiles);tiles=null}tiles=await Cesium.createGooglePhotorealistic3DTileset();viewer.scene.primitives.add(tiles);$('map').hidden=true;$('cesium').hidden=false;mode='photo';$('standardMode').classList.remove('selected');$('photorealMode').classList.add('selected');$('dataNotice').textContent='Real photo-textured 3D tiles. Provider coverage, quota and licensing apply.';chip('PHOTO 3D ACTIVE');status('Streaming photorealistic tiles.');$('ionToken').value='';modal(false);viewer.resize();jump(active)}catch(e){$('cesium').hidden=true;$('map').hidden=false;$('modalStatus').textContent='Photorealistic mode unavailable: '+e.message;console.warn(e)}finally{$('startCesium').disabled=false}}
+function standard(){mode='map';$('map').hidden=false;$('cesium').hidden=true;$('standardMode').classList.add('selected');$('photorealMode').classList.remove('selected');$('dataNotice').textContent='Mapped 3D footprints. Heights may be estimated.';chip(ready?'3D MAP READY':'STARTING MAP');map?.resize();jump(active)}
+document.querySelectorAll('[data-place]').forEach(el=>el.onclick=()=>jump(el.dataset.place));$('search').oninput=()=>{const q=$('search').value.toLowerCase().trim(),r=$('searchResults');r.replaceChildren();r.hidden=!q;if(!q)return;for(const [k,p] of Object.entries(places).filter(([,v])=>v[0].toLowerCase().includes(q))){const b=document.createElement('button');b.textContent=p[0];b.onclick=()=>{jump(k);r.hidden=true;$('search').value=p[0]};r.append(b)}if(!r.children.length)r.textContent='No featured destination matches.'};
+$('openPanel').onclick=()=>showPanel(true);$('closePanel').onclick=()=>showPanel(false);$('perspective').onclick=()=>{tilted=!tilted;toggle('perspective',tilted);if(mode==='map')map?.easeTo({pitch:tilted?62:0,bearing:tilted?-28:0});else if(viewer)viewer.camera.setView({orientation:{heading:viewer.camera.heading,pitch:tilted?-.8:-Math.PI/2,roll:0}})};
+$('survey').onclick=()=>{survey=!survey;toggle('survey',survey);++request;abort?.abort();if(survey)schedule();else{clearSurvey();status('Standard map buildings active.')}};
+$('photorealMode').onclick=()=>{if(mode!=='photo')modal(true)};$('standardMode').onclick=standard;$('modalClose').onclick=()=>modal(false);$('modalBackdrop').onclick=e=>{if(e.target===$('modalBackdrop'))modal(false)};document.addEventListener('keydown',e=>{if(e.key==='Escape')modal(false)});$('startCesium').onclick=photo;$('zoomIn').onclick=()=>mode==='photo'?viewer?.camera.zoomIn(250):map?.zoomIn();$('zoomOut').onclick=()=>mode==='photo'?viewer?.camera.zoomOut(250):map?.zoomOut();$('reset').onclick=()=>mode==='photo'?jump(active):map?.easeTo({bearing:0});mapInit();
 })();

@@ -1,25 +1,45 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#102821"><title>Chidambaram 3D | Digital Taluk</title><meta name="description" content="An interactive geographic exploration of Chidambaram Taluk."><link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/maplibre-gl@4.7.1/dist/maplibre-gl.css"><link rel="stylesheet" href="./style.css"></head>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#09151e"><meta name="description" content="Interactive 3D exploration of Los Angeles, Long Beach, Santa Monica and Irvine.">
+<title>SoCal Atlas · Southern California 3D</title>
+<link rel="stylesheet" href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css">
+<link rel="stylesheet" href="./style.css">
+</head>
 <body>
-<div id="map"></div><div class="shade"></div>
-<header><div class="brand"><div class="symbol">◈</div><div><b>CHIDAMBARAM<span>3D</span></b><small>சிதம்பரம் வட்டம் · DIGITAL TALUK</small></div></div><div class="online">● <span id="net">Starting map</span></div></header>
-<aside id="panel">
-<div class="intro"><button id="close" aria-label="Collapse panel">−</button><label>DISCOVER THE TALUK</label><h1>Explore Chidambaram<span>.</span></h1><p>A new perspective on the places you know.</p></div>
-<div class="input-wrap"><span>⌕</span><input id="search" type="search" autocomplete="off" placeholder="Search towns and villages" aria-label="Search towns and villages"></div><div id="results" aria-live="polite"></div>
-<div class="section"><label>EXPLORE</label><small>01 / 03</small></div>
-<button class="destination" id="town"><i>⌂</i><span><b>Chidambaram town</b><small>Street-level perspective</small></span><em>↗</em></button>
-<button class="destination" id="temple"><i>♜</i><span><b>Nataraja Temple · 3D</b><small>Illustrative heritage landmark</small></span><em>↗</em></button>
-<button class="destination" id="home"><i>◎</i><span><b>Entire taluk</b><small>Regional overview</small></span><em>↗</em></button>
-<div class="section"><label>MAP EXPERIENCE</label><small>02 / 03</small></div>
-<div class="segment"><button id="view2">2D map</button><button id="view3" class="active">3D perspective</button></div>
-<div class="night-row"><span><b>Night mode</b><small>Dimmed map appearance</small></span><button id="night" role="switch" aria-checked="false" aria-label="Toggle night mode"><i></i></button></div>
-<div class="night-row"><span><b>Heritage landmark model</b><small>Illustrative temple architecture</small></span><button id="heritage" class="on" role="switch" aria-checked="true" aria-label="Toggle heritage model"><i></i></button></div><button id="load" class="primary">◇ &nbsp; View nearby buildings in 3D <span>↗</span></button><p class="hint">3D buildings appear automatically at street zoom where footprints exist.</p>
-<div class="section"><label>MAP STATUS</label><small>03 / 03</small></div><div id="status" role="status">Initializing map renderer…</div>
-<p class="disclaimer">Experimental heritage reconstruction, not a measured 3D scan. The east gateway may show an optional photo-based 2.5D facade when imagery loads. Other forms remain approximate. <a href="https://commons.wikimedia.org/wiki/File:Chidambaram_Nataraja_temple_East_Gopuram.JPG" target="_blank" rel="noopener noreferrer" style="color:#e8d3a1">East gopuram source photograph, BishkekRocks (CC BY-SA 3.0)</a>. Other buildings use mapped footprints and estimated heights.</p>
+<div id="map" aria-label="Interactive Southern California map"></div><div id="cesium" hidden></div><div class="scrim"></div>
+<header class="topbar"><div class="identity"><div class="emblem">SA<span>°</span></div><div><div class="eyebrow">THE DIGITAL COAST</div><strong>SOCAL <span>ATLAS</span></strong></div></div><div class="right-header"><span class="mode-chip" id="statusChip"><span class="status-dot"></span>STARTING MAP</span><button class="glass small mobile-toggle" id="openPanel" aria-label="Open controls">☰</button></div></header>
+<aside class="panel" id="panel">
+<div class="panel-header"><div class="eyebrow">WELCOME TO CALIFORNIA</div><button id="closePanel" aria-label="Close controls" class="close">×</button></div>
+<h1>Explore the <em>real</em><br>Southern California.</h1>
+<p class="lead">From the Pacific to the San Gabriel Mountains. One connected 3D map.</p>
+<div class="search-wrap"><span>⌕</span><input id="search" type="search" placeholder="Search a featured destination" autocomplete="off" aria-label="Search destinations"></div>
+<div id="searchResults" class="search-results" hidden></div>
+<div class="section-head"><span>DISCOVER</span><span>01 / PLACES</span></div>
+<div class="destination-grid" id="destinations">
+<button class="destination active" data-place="downtown"><span class="num">01</span><span class="dest-text"><b>Downtown Los Angeles</b><small>Skyline & architecture</small></span><span class="chevron">↗</span></button>
+<button class="destination" data-place="longbeach"><span class="num">02</span><span class="dest-text"><b>Long Beach</b><small>Waterfront & CSULB</small></span><span class="chevron">↗</span></button>
+<button class="destination" data-place="santamonica"><span class="num">03</span><span class="dest-text"><b>Santa Monica</b><small>Coast & pier</small></span><span class="chevron">↗</span></button>
+<button class="destination" data-place="irvine"><span class="num">04</span><span class="dest-text"><b>Irvine</b><small>Orange County</small></span><span class="chevron">↗</span></button>
+<button class="destination" data-place="county"><span class="num">05</span><span class="dest-text"><b>Los Angeles County</b><small>Regional overview</small></span><span class="chevron">↗</span></button>
+</div>
+<div class="section-head"><span>RENDER ENGINE</span><span>02 / VIEW</span></div>
+<div class="modes"><button class="selected" id="standardMode">3D Buildings <small>FREE BASEMAP</small></button><button id="photorealMode">Photorealistic <small>CESIUM ION</small></button></div>
+<div class="toggle-row"><div><b>3D camera</b><small>Perspective + tilt</small></div><button class="toggle on" id="perspective" role="switch" aria-checked="true" aria-label="Toggle 3D perspective"><span></span></button></div>
+<div class="toggle-row"><div><b>County building survey</b><small>Detailed outlines near your view</small></div><button class="toggle" id="survey" role="switch" aria-checked="false" aria-label="Toggle local building survey"><span></span></button></div>
+<div class="engine-info" id="dataNotice">Mapped 3D building footprints. Heights may be estimated. At zoom 15+, enable the survey for detailed county data.</div>
+<div class="section-head"><span>SESSION</span><span>03 / STATUS</span></div>
+<div id="status" class="message" role="status">Starting geographic map…</div>
+<p class="disclaimer">This is a data-driven viewer, not a scanned digital twin. Availability varies by neighbourhood. Los Angeles County and Irvine (Orange County) are included.</p>
+<div class="attribution">© OpenStreetMap contributors · OpenFreeMap · LA County GIS · Orange County GIS · Cesium, where enabled.</div>
 </aside>
-<button id="open" class="open-button">☰ &nbsp; Explore</button>
-<div class="tools"><button id="plus" aria-label="Zoom in">+</button><button id="minus" aria-label="Zoom out">−</button><button id="north" aria-label="Reset direction">⌖</button></div>
-<div class="coords" id="coords">11.398° N · 79.695° E</div>
-<div id="failure" hidden><div><strong>Map could not start</strong><p id="failure-text">The map renderer is unavailable. Check the connection and reload.</p><button onclick="location.reload()">Try again ↗</button></div></div>
-<script src="https://cdn.jsdelivr.net/npm/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script><script defer src="https://cdn.jsdelivr.net/npm/three@0.152.2/build/three.min.js"></script><script defer src="./landmarks.js"></script><script defer src="./app.js"></script>
-</body></html>
+<div class="quick-links" id="quickLinks"><button data-place="downtown">DTLA</button><button data-place="longbeach">LONG BEACH</button><button data-place="santamonica">SANTA MONICA</button><button data-place="irvine">IRVINE</button></div>
+<div class="tools"><button id="zoomIn" aria-label="Zoom in">+</button><button id="zoomOut" aria-label="Zoom out">−</button><button id="reset" aria-label="Reset bearing">⌖</button></div>
+<div class="location-pill" id="locationPill">34.0522° N · 118.2437° W</div>
+<div class="viewer-alert" id="viewerError" hidden></div>
+<div class="modal-backdrop" id="modalBackdrop" hidden><section class="modal" role="dialog" aria-modal="true" aria-labelledby="modalTitle"><button class="modal-close" id="modalClose" aria-label="Close photorealistic setup">×</button><div class="eyebrow">OPTIONAL REAL-WORLD 3D</div><h2 id="modalTitle">Photorealistic mode</h2><p>For aerial photo-textured 3D geography, use a Cesium ion account with access to Google Photorealistic 3D Tiles. Personal-use quotas and licence conditions apply. This is not guaranteed free for every use.</p><label for="ionToken">Cesium ion access token</label><input id="ionToken" type="password" placeholder="Paste Cesium ion token" autocomplete="off" spellcheck="false"><p class="token-note">The token stays in this browser session and is not saved to GitHub or our website. Use a scoped public token with allowed-domain restrictions. Do not enter your account password.</p><button id="startCesium" class="primary">Launch photorealistic 3D <span>↗</span></button><p class="modal-help"><a href="https://ion.cesium.com/tokens" target="_blank" rel="noopener noreferrer">Get a Cesium ion token</a> · <a href="https://cesium.com/platform/cesium-ion/pricing/" target="_blank" rel="noopener noreferrer">Check usage limits</a></p><p class="modal-status" id="modalStatus" role="status"></p></section></div>
+<script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
+<script src="./app.js" defer></script>
+</body>
+</html>
