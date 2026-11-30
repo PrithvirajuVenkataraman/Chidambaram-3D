@@ -62,3 +62,19 @@ Complete taluk boundaries and villages need authoritative validation. Most town 
 The heritage layer now differentiates the four gateways with slightly different material and proportional treatments, adds recessed sculptural niches and ornamental pilasters, and refines the tank steps and stone lamp posts. The broad north-side composition places an illustrative Sivaganga tank between a western Devi shrine pavilion and an eastern Raj Sabha hall, matching the **relative** arrangement described in temple architectural plans.
 
 **Not a measured reconstruction:** The gopuram sculpture and colours, courtyard dimensions, individual shrine coordinates, and decorative finishes remain artist-generated approximations. The water tank and surrounding structures may not match their exact survey coordinates. No photogrammetry or official measured plan has been integrated. For better fidelity, replace the procedural meshes with properly licensed, reference-photographed or surveyed glTF models.
+
+## Source-backed material pass (v0.4)
+
+This version includes an optional photographic 2.5D face on the **east** gopuram. The photo is [East Gopuram, Nataraja Temple, Chidambaram](https://commons.wikimedia.org/wiki/File:Chidambaram_Nataraja_temple_East_Gopuram.JPG), photographed by **BishkekRocks**, 24 August 2008, under **CC BY-SA 3.0**. The facade is canvas-cropped and alpha-masked at runtime, and might not load if the Wikimedia image server or cross-origin access is unavailable. The original work and licence remain available by link in the app. The procedural gateway remains visible if the photograph fails.
+
+Stone, sandstone and terracotta now use deterministic procedural surface-grain maps, which need no remote downloads. These provide visual texture, **not** historically surveyed surface detail.
+
+### What has not been achieved
+
+- No official survey geometry or photogrammetry scan has been acquired.
+- This app does **not** have an authentic, fully textured 3D model of Nataraja Temple.
+- The east facade is an image plane, not a geometry reconstruction. Viewing it from the side or back does not reveal real architectural depth.
+- Building coordinates, landmarks and roof shapes still require measured or licensed source assets.
+- Live Vercel browser/WebGL performance has not been verified in this update.
+
+To produce an accurate digital twin rather than a plausible visualization, use calibrated photographs from many angles, survey/control points, and specialist 3D reconstruction tools. Avoid treating aesthetic improvement as a fidelity guarantee.
