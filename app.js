@@ -112,36 +112,29 @@ async function loadPOIs(){
 }
 let nightLayer=null,nightProvider=null,nightEpoch=0,dayCamera=null,nightBusy=false,viewLighting='day',nightShader=null;
 
-let starBox=null,originalSky=null,originalAtmosphere=null,parkShader=null;
-function makeStarBox(){
- if(starBox)return starBox;
- // Six consistent cube faces, sampled in a shared celestial direction.
- const size=1024,faces={positiveX:(u,v)=>[1,-v,-u],negativeX:(u,v)=>[-1,-v,u],positiveY:(u,v)=>[u,1,v],negativeY:(u,v)=>[u,-1,-v],positiveZ:(u,v)=>[u,-v,1],negativeZ:(u,v)=>[-u,-v,-1]};
- const sources={};
- for(const [key,dir] of Object.entries(faces)){
- const canvas=document.createElement('canvas');canvas.width=canvas.height=size;const ctx=canvas.getContext('2d');const image=ctx.createImageData(size,size),pixels=image.data;
- for(let y=0;y<size;y++)for(let x=0;x<size;x++){
- let [a,b,c]=dir(2*(x+.5)/size-1,2*(y+.5)/size-1);const len=Math.hypot(a,b,c);a/=len;b/=len;c/=len;
- const band=Math.exp(-Math.pow((a*.43+b*.72+c*.54)/.16,2));
- const cloud=.62+.19*Math.sin(a*45+b*31+c*17)+.12*Math.sin(a*87-b*61+c*29)+.07*Math.sin(a*153+b*97-c*81);
- const i=(y*size+x)*4;pixels[i]=3+band*cloud*67;pixels[i+1]=5+band*cloud*59;pixels[i+2]=12+band*cloud*91;pixels[i+3]=255;
- }
- ctx.putImageData(image,0,0);
- let seed=Object.keys(faces).indexOf(key)*937+17;const rand=()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296};
- for(let n=0;n<6500;n++){const x=rand()*size,y=rand()*size,[a,b,c]=dir(2*x/size-1,2*y/size-1);const band=Math.exp(-Math.pow((a*.43+b*.72+c*.54)/(.15*Math.hypot(a,b,c)),2));if(rand()>.35+.65*band)continue;const r=rand(),alpha=.55+rand()*.45;ctx.fillStyle='rgba(215,230,255,'+alpha+')';ctx.beginPath();ctx.arc(x,y,r>.995?2.5:r>.85?1.25:.75,0,Math.PI*2);ctx.fill();}
- sources[key]=canvas.toDataURL('image/png');
- }
- starBox=new Cesium.SkyBox({sources});return starBox;
-}
+let starBox=null,skyState=null,parkShader=null;
 function setParkSky(on){
  if(!viewer)return;const scene=viewer.scene;
- if(on){if(!originalSky)originalSky=scene.skyBox;if(originalAtmosphere===null)originalAtmosphere=scene.skyAtmosphere?.show??false;scene.skyBox=makeStarBox();scene.skyBox.show=true;if(scene.skyAtmosphere)scene.skyAtmosphere.show=false;if(scene.sun)scene.sun.show=false;if(scene.moon)scene.moon.show=false;}
- else if(starBox&&scene.skyBox===starBox){scene.skyBox=originalSky;if(scene.skyAtmosphere)scene.skyAtmosphere.show=originalAtmosphere;if(scene.sun)scene.sun.show=true;if(scene.moon)scene.moon.show=true;}
+ if(on){
+ if(!skyState)skyState={box:scene.skyBox,atmosphere:scene.skyAtmosphere?.show,sun:scene.sun?.show,moon:scene.moon?.show};
+ // Cesium's bundled Tycho star-map cube is astronomically sourced and correctly oriented.
+ if(!starBox)starBox=new Cesium.SkyBox({sources:Object.fromEntries([['positiveX','px'],['negativeX','mx'],['positiveY','py'],['negativeY','my'],['positiveZ','pz'],['negativeZ','mz']].map(([face,suffix])=>[face,Cesium.buildModuleUrl('Assets/Textures/SkyBox/tycho2t3_80_'+suffix+'.jpg')]))});
+ scene.skyBox=starBox;starBox.show=true;if(scene.skyAtmosphere)scene.skyAtmosphere.show=false;if(scene.sun)scene.sun.show=false;if(scene.moon)scene.moon.show=false;
+ }else if(skyState){scene.skyBox=skyState.box;if(viewer.camera.frustum instanceof Cesium.PerspectiveFrustum)viewer.camera.frustum.fov=Cesium.Math.toRadians(60);if(scene.skyAtmosphere)scene.skyAtmosphere.show=skyState.atmosphere;if(scene.sun)scene.sun.show=skyState.sun;if(scene.moon)scene.moon.show=skyState.moon;skyState=null;}
  scene.requestRender();
 }
-function parkNightShader(){if(!parkShader)parkShader=new Cesium.CustomShader({lightingModel:Cesium.LightingModel.UNLIT,fragmentShaderText:`void fragmentMain(FragmentInput fsInput,inout czm_modelMaterial material){material.diffuse=clamp(material.diffuse*vec3(.30,.37,.53)+vec3(.018,.025,.045),0.0,1.0);}`});return parkShader;}
-function startStargazing(){if(mode!=='photo'||!viewer){status('Open photorealistic mode to explore the night sky.');selectPanelTab('settings');return}if(nightEnabled){viewLighting='day';applyNight()}active='hiddenvalley';viewLighting='stargaze';applyNight();const p=places.hiddenvalley;viewer.camera.cancelFlight();viewer.camera.flyTo({destination:Cesium.Cartesian3.fromDegrees(p[1]-.003,p[2]-.005,1900),orientation:{heading:Cesium.Math.toRadians(35),pitch:Cesium.Math.toRadians(10),roll:0},duration:1.8});showPanel(false);}
-
+function parkNightShader(){if(!parkShader)parkShader=new Cesium.CustomShader({lightingModel:Cesium.LightingModel.UNLIT,fragmentShaderText:`void fragmentMain(FragmentInput fsInput,inout czm_modelMaterial material){material.diffuse=clamp(material.diffuse*vec3(.40,.46,.60)+vec3(.015,.022,.035),0.0,1.0);}`});return parkShader;}
+function startStargazing(){
+ if(mode!=='photo'||!viewer){status('Open photorealistic mode to explore the night sky.');selectPanelTab('settings');return}
+ if(nightEnabled){viewLighting='day';applyNight()}
+ active='hiddenvalley';viewLighting='stargaze';applyNight();
+ const p=places.hiddenvalley;viewer.camera.cancelFlight();
+ // Aim down toward the landscape, not above the horizon. Use a wide field of view.
+ const camera=viewer.camera;
+ if(camera.frustum instanceof Cesium.PerspectiveFrustum)camera.frustum.fov=Cesium.Math.toRadians(75);
+ camera.flyTo({destination:Cesium.Cartesian3.fromDegrees(p[1]-.009,p[2]-.010,1580),orientation:{heading:Cesium.Math.toRadians(35),pitch:Cesium.Math.toRadians(-15),roll:0},duration:1.8});
+ showPanel(false);
+}
 function syncLighting(){document.querySelectorAll('[data-lighting]').forEach(b=>{const on=b.dataset.lighting===viewLighting;b.classList.toggle('selected',on);b.setAttribute('aria-pressed',String(on))})}
 function simulatedNightShader(){
  if(nightShader)return nightShader;
@@ -193,8 +186,8 @@ async function applyNight(){clearRoads();++roadGeneration;roadAbort?.abort();roa
    catch(e){viewLighting='day';syncLighting();if(tiles)tiles.customShader=undefined;status('Simulated 3D lighting unavailable on this device.');return;}
    v.scene.backgroundColor=viewLighting==='night3d'?Cesium.Color.fromCssColorString('#060d20'):Cesium.Color.BLACK;
    chip(viewLighting==='night3d'?'3D NIGHT · SIMULATED':'PHOTO 3D ACTIVE');
-   status(viewLighting==='stargaze'?'Stargazing: simulated stars and Milky Way with photo-textured terrain.':viewLighting==='night3d'?'3D night: original buildings with simulated facade illumination.':'Daytime photorealistic 3D tiles.');
-   $('dataNotice').textContent=viewLighting==='stargaze'?'Interactive simulated night sky. Star positions and Milky Way are artistic, not live astronomy.':viewLighting==='night3d'?'Original photo-textured buildings, with artistic nighttime shading and procedural facade lights. Not actual nighttime photography.':'Real photo-textured 3D tiles. Provider coverage, quota and licensing apply.';
+   status(viewLighting==='stargaze'?'Stargazing: astronomical star-map background with simulated moonlit terrain.':viewLighting==='night3d'?'3D night: original buildings with simulated facade illumination.':'Daytime photorealistic 3D tiles.');
+   $('dataNotice').textContent=viewLighting==='stargaze'?'Astronomical sky-map background with simulated terrain lighting. Not a live or date-calibrated sky observation.':viewLighting==='night3d'?'Original photo-textured buildings, with artistic nighttime shading and procedural facade lights. Not actual nighttime photography.':'Real photo-textured 3D tiles. Provider coverage, quota and licensing apply.';
    v.scene.requestRender();schedulePOIs();return;
  }
  nightBusy=true;status('Loading NASA Earth at Night imagery…');
