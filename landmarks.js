@@ -1,148 +1,237 @@
-/* Chidambaram Heritage Scene: approximate, stylized landmark geometry.
-   The exact building positions, dimensions and decorative details are illustrative.
-   THREE r152 and MapLibre 4 custom layer. */
+/* Nataraja Temple heritage study. Procedural reconstruction, NOT survey geometry.
+   References: Wikimedia Commons "10th to 13th century Chidambaram Nataraja Temple plan"
+   and published descriptions of its gateways, Sivaganga, halls and Chit Sabha.
+   The dimensions, exact placement, sculptural motifs and colours are illustrative.
+   Three.js 0.152 + MapLibre 4 custom layer. See README for limitations. */
 (function () {
   'use strict';
-  const ORIGIN = [79.69333, 11.39944];
-  function addChidambaramLandmarks(map) {
-    if (!window.THREE || !window.maplibregl) return false;
+  const ANCHOR = [79.69333, 11.39944];
+  function installTemple(map) {
+    const T = window.THREE;
+    if (!T || !window.maplibregl) return false;
     if (map.getLayer('chidambaram-heritage')) return true;
-    const T = THREE;
-    const mat = (color, extra = {}) => new T.MeshStandardMaterial({
-      color, roughness: 0.88, metalness: 0.02, ...extra
+    const scene = new T.Scene(), root = new T.Group();
+    scene.add(root);
+    const material=(hex,props={})=>new T.MeshStandardMaterial({
+      color:hex,roughness:.88,metalness:0,flatShading:false,...props
     });
-    const sandstone = mat('#b68a67'), cream = mat('#decaa4'), plaster = mat('#e1b991');
-    const red = mat('#a75c45'), dark = mat('#57483d'), gold = mat('#d9b35e',{metalness:0.36,roughness:0.54});
-    const tile = mat('#a26853'), pillar = mat('#ceae85'), water = mat('#5aafbc',{roughness:0.36,metalness:0.12});
-    const green = mat('#448257'), leaf = mat('#3f7955'), leaf2=mat('#598c52'), trunk = mat('#756144');
-
-    const group = new T.Group();
-    function box(parent,w,h,d,x,y,z,m){
-      const o=new T.Mesh(new T.BoxGeometry(w,h,d),m);o.position.set(x,y,z);parent.add(o);return o;
+    const m={
+      granite:material('#787a72'),stone:material('#9b9080'),shadow:material('#504d44'),
+      ochre:material('#bf9971'),sand:material('#d2b18a'),
+      light:material('#e2cba5'),lime:material('#e5d4b4'),
+      terracotta:material('#aa644e'),red:material('#a74d3d'),
+      bronze:material('#99713d',{metalness:.18}),gold:material('#dbb34b',{metalness:.35,roughness:.46}),
+      goldLight:material('#f0d681',{metalness:.24}),wood:material('#5e4334'),
+      darkRoof:material('#6e4d42'),water:material('#508d9b',{roughness:.32,metalness:.11}),
+      earth:material('#b9a78d'),green:material('#567e50'),green2:material('#74864e'),
+      trunk:material('#6c5f45')
+    };
+    const geometries=new Map();
+    const cuboid=(w,h,d)=>{
+      const key=w+':'+h+':'+d;
+      if(!geometries.has(key))geometries.set(key,new T.BoxGeometry(w,h,d));
+      return geometries.get(key);
+    };
+    const box=(parent,x,y,z,w,h,d,ma)=>{
+      const o=new T.Mesh(cuboid(w,h,d),ma);o.position.set(x,y,z);parent.add(o);return o;
+    };
+    const cylinder=(parent,x,y,z,rt,rb,h,ma,segments=8)=>{
+      const o=new T.Mesh(new T.CylinderGeometry(rt,rb,h,segments),ma);o.position.set(x,y,z);parent.add(o);return o;
+    };
+    const roof=(parent,x,y,z,w,d,raise,ma)=>{
+      const verts=new Float32Array([
+        -w/2,0,-d/2, w/2,0,-d/2, 0,raise,0,
+        w/2,0,-d/2,w/2,0,d/2,0,raise,0,
+        w/2,0,d/2,-w/2,0,d/2,0,raise,0,
+        -w/2,0,d/2,-w/2,0,-d/2,0,raise,0
+      ]);
+      const g=new T.BufferGeometry();g.setAttribute('position',new T.BufferAttribute(verts,3));g.computeVertexNormals();
+      const mesh=new T.Mesh(g,new T.MeshStandardMaterial({color:ma.color,roughness:.82,side:T.DoubleSide}));
+      mesh.position.set(x,y,z);parent.add(mesh);return mesh;
+    };
+    // Shared instancing batches reduce GPU draw calls substantially on phones.
+    const batches=[];
+    function details(geo,ma,items){
+      if(!items.length)return;
+      const inst=new T.InstancedMesh(geo,ma,items.length),d=new T.Object3D();
+      items.forEach((p,i)=>{d.position.set(p[0],p[1],p[2]);d.scale.set(p[3]||1,p[4]||1,p[5]||1);d.rotation.set(0,p[6]||0,0);d.updateMatrix();inst.setMatrixAt(i,d.matrix)});
+      inst.instanceMatrix.needsUpdate=true;inst.frustumCulled=false;root.add(inst);batches.push(inst);
     }
-    function cone(parent,rt,rb,h,faces,x,y,z,m){
-      const o=new T.Mesh(new T.CylinderGeometry(rt,rb,h,faces),m);o.position.set(x,y,z);parent.add(o);return o;
+    // Precinct is approximately 370 x 335 metres for illustration only.
+    // Map plane follows the terrain at 0m elevation. Detail heights in metres.
+    box(root,0,-.7,0,376,1.4,338,m.earth);
+    box(root,0,.25,0,370,.7,332,m.stone);
+    // Stone walkways, inner enclosure and breaks for east/west/north/south gates.
+    const wallSegments=[
+      [-144,-166,81,3], [144,-166,81,3],[-144,166,81,3],[144,166,81,3],
+      [-186,-128,3,77],[-186,128,3,77],[186,-128,3,77],[186,128,3,77]
+    ];
+    for(const [x,z,w,d] of wallSegments){
+      box(root,x,5.5,z,w,10,d,m.granite);
+      box(root,x,11.1,z,w+1,1.2,d+1,m.ochre);
+      box(root,x,12.2,z,w+1.3,.9,d+1.3,m.terracotta);
     }
-    function roof(parent,w,d,x,y,z) {
-      const o=new T.Mesh(new T.ConeGeometry(Math.max(w,d)*0.72,5,4),tile);
-      o.rotation.y=Math.PI/4;o.scale.set(w/Math.max(w,d),1,d/Math.max(w,d));
-      o.position.set(x,y,z);parent.add(o);return o;
+    // Secondary circumambulatory enclosure, not a precisely mapped wall.
+    for(const [x,z,w,d] of [[0,-83,182,2],[0,86,182,2],[-94,0,2,172],[95,0,2,172]]){
+      box(root,x,4,z,w,7,d,m.stone);box(root,x,8,z,w+.7,1.1,d+.7,m.terracotta);
     }
-    function hall(x,z,w,d,h,colour=cream){
-      box(group,w,h,d,x,h/2+1.6,z,colour);
-      box(group,w+3,1.7,d+3,x,h+2.5,z,red);
-      box(group,w+1,0.6,d+1,x,h+3.6,z,gold);
-      const count=Math.min(9,Math.max(3,Math.round(w/5)));
-      for(let i=0;i<count;i++){
-        const px=x-w/2+2+(i*(w-4)/(count-1));
-        for(const side of [-1,1]){
-          box(group,0.7,h-1,0.7,px,(h-1)/2+1.6,z+side*(d/2+1.3),pillar);
-          box(group,1.1,0.55,1.1,px,h+0.9,z+side*(d/2+1.3),gold);
-        }
+    // The entrance gate has a real opening (two feet and a lintel, no solid block).
+    // Each tapered storey has miniature icon niches, pilasters and cornice bands.
+    const nichePieces=[],bandPieces=[],towerFinials=[];
+    function gopuram(x,z,angle=0,scale=1){
+      const g=new T.Group();g.position.set(x,0,z);g.rotation.y=angle;g.scale.setScalar(scale);root.add(g);
+      const baseW=31,baseD=16,baseH=13;
+      box(g,-10.3,baseH/2,0,10.4,baseH,baseD,m.granite);
+      box(g, 10.3,baseH/2,0,10.4,baseH,baseD,m.granite);
+      box(g,0,11.7,0,10.6,2.5,baseD,m.granite);
+      box(g,0,13.5,0,33,1.5,18,m.ochre);
+      for(const x of [-13.1,-10.3,10.3,13.1]){
+        box(g,x,7.1,-8.2,1.1,11.5,1,m.sand);
+        box(g,x,7.1,8.2,1.1,11.5,1,m.sand);
       }
-    }
-    function gopuram(x,z,turn=0,size=1) {
-      const t=new T.Group();t.position.set(x,0,z);t.rotation.y=turn; t.scale.setScalar(size); group.add(t);
-      // Rectangular, diminishing tiers approximate the temple's gateway towers.
-      box(t,28,10,11,0,6,0,sandstone);
-      box(t,27,2,12,0,11.5,0,cream);
-      box(t,7,9,13,0,5.1,0,dark);
-      for(let tier=0;tier<9;tier++){
-        const w=29-tier*2.12, d=13-tier*.72, h=3.5;
-        const y=13+tier*3.65;
-        box(t,w,h,d,0,y,0,tier%2?plaster:sandstone);
-        box(t,w+0.9,.65,d+1,0,y+2.1,0,red);
-        for(let i=0;i<Math.max(3,8-tier);i++){
-          let px= -w/2+2.5 + i*(w-5)/Math.max(1,7-tier);
+      // Seven progressively smaller sculpted levels above a stone base.
+      for(let j=0;j<7;j++){
+        const y=15.7+j*4.6, w=33-j*2.65,d=16.8-j*1.1;
+        box(g,0,y,0,w,3.9,d,j%2?m.light:m.ochre);
+        box(g,0,y+2.18,0,w+1.5,.72,d+1.8,m.terracotta);
+        box(g,0,y-1.85,0,w+.8,.68,d+.8,m.sand);
+        const count=Math.max(3,Math.round(w/3.5));
+        for(let k=0;k<count;k++){
+          const px=-w/2+1.65+(w-3.3)*k/(count-1);
           for(const side of [-1,1]){
-            box(t,1.1,2.1,.55,px,y+0.25,side*(d/2+.18),i%2?gold:cream);
+            // Small recessed sculptural niches. Decorative, not documented statues.
+            box(g,px,y,.5*side*d,1.6,2.7,.6,m.shadow);
+            box(g,px,y,.5*side*d+side*.42,1.05,1.95,.7,k%3===0?m.bronze:m.sand);
+            cylinder(g,px,y+1.08,.5*side*d+side*.65,.32,.36,.65,m.light);
           }
         }
+        for(const side of [-1,1]){
+          box(g,side*(w/2-.75),y,0,1.1,3.1,d,m.sand);
+        }
       }
-      box(t,10,1.3,4,0,46.1,0,gold);
-      for(const x of [-3,0,3])cone(t,.35,.55,2.4,8,x,48,0,gold);
-      return t;
+      box(g,0,48.45,0,15.5,1.4,6,m.terracotta);
+      for(let i=-2;i<=2;i++){
+        cylinder(g,i*3.0,50,0,.5,.75,2.0,m.gold);
+        cylinder(g,i*3.0,51.3,0,.2,.4,1.0,m.goldLight);
+      }
+      return g;
     }
-    function palm(x,z,s=1){
-      const p=new T.Group();p.position.set(x,0,z);p.scale.setScalar(s);group.add(p);
-      cone(p,.27,.55,10,8,0,6,0,trunk);
-      for(let i=0;i<7;i++){
-        const a=i*Math.PI*2/7;
-        const f=new T.Mesh(new T.ConeGeometry(2.5,9,4),i%2?leaf:leaf2);
-        f.position.set(Math.cos(a)*4.0,11,Math.sin(a)*4.0);
-        f.rotation.z=-Math.cos(a)*1.17;f.rotation.x=Math.sin(a)*1.17;f.rotation.y=a;
-        p.add(f);
+    // Correct directional identity, approximate positions and dimensions.
+    gopuram(0,-164,0,1);             // north
+    gopuram(0,164,Math.PI,1);        // south
+    gopuram(-183,0,Math.PI/2,1);     // west
+    gopuram(183,0,-Math.PI/2,1);     // east
+
+    // Colonnaded mandapa with fully open sides and a roof, not a solid block.
+    const columnInstances=[],capInstances=[],plinthInstances=[];
+    function mandapa(x,z,w,d,h,opts={}){
+      const countX=Math.max(3,Math.round(w/7)),countZ=Math.max(3,Math.round(d/7));
+      box(root,x,.9,z,w+4,1.8,d+4,m.granite);
+      box(root,x,h+2.9,z,w+3,2.1,d+3,opts.roof||m.terracotta);
+      box(root,x,h+4.1,z,w+2.5,.45,d+2.5,m.light);
+      if(opts.tiered)roof(root,x,h+4.5,z,w,d,4,opts.roof||m.terracotta);
+      for(let i=0;i<countX;i++){
+        const cx=x-w/2+i*w/(countX-1);
+        for(let j=0;j<countZ;j++){
+          if(i!==0&&j!==0&&i!==countX-1&&j!==countZ-1&&opts.perimeterOnly)continue;
+          const cz=z-d/2+j*d/(countZ-1);
+          columnInstances.push([cx,(h+1.7)/2,cz,.50,h/6.5,.50]);
+          capInstances.push([cx,h+1.45,cz,1.1,.26,1.1]);
+          plinthInstances.push([cx,2.55,cz,.9,.21,.9]);
+        }
       }
-      cone(p,1.2,1,2,8,0,12,0,green);
     }
-    // Complex foundation. This does not replace surveyed temple footprints.
-    box(group,192,1.8,174,0,0.5,0,sandstone);
-    // Perimeter walls and decorative coping; access gaps at cardinal directions.
-    for(const side of [-1,1]){
-      for(const x of [-72,72]) {
-        box(group,46,6,3,x,4,side*85,cream);
-        box(group,46.6,.7,3.8,x,7.3,side*85,red);
-      }
-      for(const z of [-58,58]) {
-        box(group,3,6,54,side*94,4,z,cream);
-        box(group,3.8,.7,54.8,side*94,7.3,z,red);
+    // Named spaces based on published historic plans, illustrative proportions.
+    mandapa(-104,-84,84,47,8,{perimeterOnly:false,roof:m.terracotta}); // thousand-pillar hall, indicative
+    mandapa(-93,103,88,29,8,{perimeterOnly:false,roof:m.ochre}); // pavilion colonnade
+    mandapa(72,-85,73,29,8,{perimeterOnly:true,roof:m.ochre}); // large hall
+    mandapa(10,80,85,31,8,{perimeterOnly:true,roof:m.terracotta});
+    mandapa(7,-20,54,41,7,{perimeterOnly:true,roof:m.darkRoof});
+    details(cuboid(2.2,6.5,2.2),m.stone,columnInstances);
+    details(cuboid(3,.7,3),m.light,capInstances);
+    details(cuboid(2.6,1.4,2.6),m.granite,plinthInstances);
+
+    // Chit Sabha / Kanaka Sabha. Roof materials contrast with stone halls.
+    box(root,40,2.4,25,54,4.5,43,m.granite);
+    box(root,40,8.7,25,47,9,36,m.wood);
+    box(root,40,13.8,25,49,1.5,38,m.gold);
+    roof(root,40,14.7,25,48,36,8,m.goldLight);
+    for(let x=21;x<=59;x+=6){
+      for(const z of [5,45]){
+        cylinder(root,x,15.5,z,.45,.48,4.0,m.bronze);
       }
     }
-    // Four characteristic gateway towers (rough arrangement, not surveyed).
-    gopuram(0,-84,0,.83);
-    gopuram(0,84,Math.PI,.83);
-    gopuram(-91,0,Math.PI/2,.83);
-    gopuram(91,0,-Math.PI/2,.83);
-    // Mandapam, shrine roofs and layered courtyards.
-    hall(-26,10,67,43,8);
-    hall(32,20,37,24,9);
-    hall(-10,-45,55,19,7);
-    hall(52,-45,27,22,7);
-    hall(-60,-45,24,20,6);
-    hall(51,54,24,17,7);
-    hall(-52,60,37,16,6);
-    // Distinctive gilded central pavilion, schematic.
-    box(group,24,11,18,7,6.6,14,plaster);
-    box(group,27,1.4,21,7,13.2,14,gold);
-    roof(group,24,18,7,16.3,14);
-    for(let x=-2;x<=16;x+=6)for(let z=9;z<=20;z+=5)cone(group,.27,.42,2,8,x,19,z,gold);
-    // Illustrative water tank, not a verified tank boundary.
-    box(group,39,.35,29,47,1.65,-4,cream);
-    box(group,36,.18,26,47,1.91,-4,water);
-    // Planted ornamental trees within the courtyard.
-    for(const [x,z,s] of [[-75,39,.9],[-72,14,.8],[-72,-17,1.03],[74,49,.85],[75,24,.85],
-      [74,-26,.85],[-35,66,.7],[20,-66,.8]])palm(x,z,s);
-    // Scene content uses metres and Y-up; MapLibre's matrix maps it to Mercator.
-    const origin = maplibregl.MercatorCoordinate.fromLngLat({lng: ORIGIN[0],lat: ORIGIN[1]},0);
-    const scale = origin.meterInMercatorCoordinateUnits();
-    const custom = {
-      id: 'chidambaram-heritage', type: 'custom', renderingMode:'3d',
-      onAdd(m, gl) {
-        this.camera=new T.Camera();
-        this.scene=new T.Scene();
-        this.scene.add(group);
-        const ambient=new T.AmbientLight(0xffffff,1.45);this.scene.add(ambient);
-        const sun=new T.DirectionalLight(0xffefc9,2.3);sun.position.set(-90,220,125);this.scene.add(sun);
+    // Secondary sanctum and shrines; illustrative layouts.
+    function vimana(x,z,s=1){
+      const v=new T.Group();v.position.set(x,0,z);v.scale.setScalar(s);root.add(v);
+      box(v,0,4,0,17,8,17,m.sand);
+      box(v,0,8.8,0,19,1.4,19,m.terracotta);
+      for(let j=0;j<4;j++){
+        const q=16.5-j*2.7;
+        box(v,0,11+j*3.2,0,q,2.7,q,j%2?m.light:m.ochre);
+        box(v,0,12.5+j*3.2,0,q+.7,.55,q+.7,m.red);
+      }
+      cylinder(v,0,24,0,1,1.7,3,m.gold,12);
+    }
+    vimana(105,88,.9);vimana(-101,43,.9);vimana(107,105,.76);
+    vimana(107,-112,.8);vimana(-14,98,.65);vimana(-40,-111,.7);
+    // Sivaganga tank in northern quadrant; broad descending stone steps.
+    // Plan is reference-only and not a geodetic survey.
+    const waterX=63,waterZ=-113;
+    box(root,waterX,.18,waterZ,90,.6,63,m.granite);
+    for(let k=0;k<5;k++){
+      box(root,waterX,.52+k*.14,waterZ,88-k*4,.23,61-k*4,k%2?m.light:m.stone);
+    }
+    box(root,waterX,1.56,waterZ,68,.14,41,m.water);
+    // Surrounding paths, boundary plinths and planter patches.
+    for(let z of [-147,-124,124,145]){
+      box(root,0,.64,z,120,.45,3,m.light);
+    }
+    for(let x of [-166,164]){
+      box(root,x,.64,0,3,.45,115,m.light);
+    }
+    const trunks=[],crowns=[];
+    const trees=[[-152,-118],[-150,-56],[-155,53],[-147,127],
+      [150,-136],[151,-61],[150,45],[150,128],
+      [-55,145],[-54,-144],[120,53],[-130,10],[120,-20]];
+    for(const [x,z] of trees){
+      const n=(x+z)%3===0?1.1:.9;
+      trunks.push([x,5*n,z,.65*n,5*n,.65*n]);
+      crowns.push([x,12*n,z,3*n,4*n,3*n]);
+      crowns.push([x-3*n,10*n,z+1.5*n,1.8*n,1.7*n,1.8*n]);
+    }
+    details(new T.CylinderGeometry(.42,.58,1,7),m.trunk,trunks);
+    details(new T.IcosahedronGeometry(1,1),m.green,crowns);
+
+    scene.add(new T.HemisphereLight(0xffedcc,0x817560,2));
+    const sun=new T.DirectionalLight(0xfff1d3,2.1);
+    sun.position.set(-125,260,80);scene.add(sun);
+    // Modelling local Y-up metres above the map's WGS84 Mercator origin.
+    const merc=maplibregl.MercatorCoordinate.fromLngLat({lng:ANCHOR[0],lat:ANCHOR[1]},0);
+    const scale=merc.meterInMercatorCoordinateUnits();
+    const transform=new T.Matrix4().makeTranslation(merc.x,merc.y,merc.z)
+      .scale(new T.Vector3(scale,-scale,scale))
+      .multiply(new T.Matrix4().makeRotationX(Math.PI/2));
+    const layer={
+      id:'chidambaram-heritage',type:'custom',renderingMode:'3d',
+      onAdd(m,gl){
+        this.camera=new T.Camera();this.scene=scene;
         this.renderer=new T.WebGLRenderer({canvas:m.getCanvas(),context:gl,antialias:true});
         this.renderer.autoClear=false;
-        this.transform=new T.Matrix4().makeTranslation(origin.x,origin.y,origin.z)
-          .scale(new T.Vector3(scale,-scale,scale))
-          .multiply(new T.Matrix4().makeRotationX(Math.PI/2));
       },
-      render(gl, matrix) {
-        const projection=Array.isArray(matrix) || matrix instanceof Float32Array || matrix instanceof Float64Array
-          ? matrix : matrix && matrix.defaultProjectionData && matrix.defaultProjectionData.mainMatrix;
-        if(!projection)return;
-        this.camera.projectionMatrix = new T.Matrix4().fromArray(projection).multiply(this.transform);
-        this.renderer.resetState();
-        this.renderer.render(this.scene,this.camera);
+      render(gl,matrix){
+        const p=Array.isArray(matrix)||matrix instanceof Float32Array||matrix instanceof Float64Array
+          ?matrix:matrix?.defaultProjectionData?.mainMatrix;
+        if(!p)return;
+        this.camera.projectionMatrix=new T.Matrix4().fromArray(p).multiply(transform);
+        this.renderer.resetState();this.renderer.render(this.scene,this.camera);
       },
-      onRemove(){ if(this.renderer)this.renderer.dispose(); }
+      onRemove(){this.renderer?.dispose();}
     };
-    const before=(map.getStyle().layers||[]).find(l=>l.type==='symbol')?.id;
-    map.addLayer(custom,before);
+    const before=map.getStyle()?.layers?.find(l=>l.type==='symbol')?.id;
+    map.addLayer(layer,before);
     return true;
   }
-  window.addChidambaramLandmarks=addChidambaramLandmarks;
-  window.chidambaramTempleCenter=ORIGIN;
+  window.addChidambaramLandmarks=installTemple;
+  window.chidambaramTempleCenter=ANCHOR;
 })();
