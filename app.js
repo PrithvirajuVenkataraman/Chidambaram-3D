@@ -16,7 +16,7 @@ function updateLabels(){
  if(!viewer||mode!=='photo')return;
  if(!photoLabels){photoLabels=new Cesium.LabelCollection({scene:viewer.scene});viewer.scene.primitives.add(photoLabels)}
  photoLabels.removeAll();photoLabels.show=labelsEnabled;
- if(!labelsEnabled)return;
+ if(!labelsEnabled||nightEnabled)return;
  const camera=viewer.camera,alt=camera.positionCartographic.height;
  if(alt>35000)return;
  const center=viewCenter();if(!center)return;
@@ -37,7 +37,7 @@ function viewCenter(){
 function goPOI(p){if(p.key&&places[p.key]){jump(p.key);return}if(mode==='photo'&&viewer){viewer.camera.cancelFlight();viewer.camera.flyToBoundingSphere(new Cesium.BoundingSphere(Cesium.Cartesian3.fromDegrees(p.lon,p.lat),100),{offset:new Cesium.HeadingPitchRange(-.4,-.8,650),duration:1.2})}else if(map)map.flyTo({center:[p.lon,p.lat],zoom:17,pitch:tilted?62:0})}
 function schedulePOIs(){clearTimeout(poiTimer);poiTimer=setTimeout(()=>{updateLabels();loadPOIs()},700)}
 async function loadPOIs(){
- if(!labelsEnabled)return;const center=viewCenter();if(!center||!center.range)return;
+ if(!labelsEnabled||nightEnabled)return;const center=viewCenter();if(!center||!center.range)return;
  const {lon,lat,range}=center;if(lon< -124.6||lon> -114||lat<32.45||lat>42.1)return;
  const key=mode+':'+Math.round(lon*100)+':'+Math.round(lat*100);if(key===lastPOIKey)return;
  lastPOIKey=key;const generation=++poiGeneration;poiAbort?.abort();poiAbort=new AbortController();const controller=poiAbort,t=setTimeout(()=>controller.abort(),10000);
@@ -45,7 +45,25 @@ async function loadPOIs(){
  const query='[out:json][timeout:8];(nwr'+around+'["name"]["tourism"~"^(attraction|museum|gallery|viewpoint|zoo|aquarium)$"];nwr'+around+'["name"]["historic"];nwr'+around+'["name"]["amenity"~"^(university|library|theatre|townhall|place_of_worship|hospital)$"];nwr'+around+'["name"]["leisure"~"^(stadium|park)$"];nwr'+around+'["name"]["building"~"^(civic|public|cathedral|church|university|train_station)$"];);out center 100;';
  try{const r=await fetch('https://overpass-api.de/api/interpreter',{method:'POST',body:new URLSearchParams({data:query}),signal:controller.signal});if(!r.ok)throw Error('POI service unavailable');const data=await r.json();if(generation!==poiGeneration||!labelsEnabled)return;nearbyPOIs=(data.elements||[]).map(e=>({name:e.tags?.name,lon:e.lon??e.center?.lon,lat:e.lat??e.center?.lat,featured:false})).filter(p=>p.name&&Number.isFinite(p.lon)&&Number.isFinite(p.lat));updateLabels()}catch(_){if(generation===poiGeneration)lastPOIKey=''}finally{clearTimeout(t)}
 }
-function applyNight(){document.body.classList.toggle('night-view',nightEnabled);toggle('nightMode',nightEnabled);if(viewer){viewer.scene.backgroundColor=nightEnabled?Cesium.Color.fromCssColorString('#050b19'):Cesium.Color.BLACK;viewer.scene.requestRender()}}
+let nightLayer=null,nightProvider=null,nightEpoch=0,dayCamera=null,nightBusy=false;
+async function applyNight(){
+ const epoch=++nightEpoch;toggle('nightMode',nightEnabled);
+ if(!viewer||mode!=='photo'){if(nightEnabled){nightEnabled=false;toggle('nightMode',false);status('Open photorealistic mode first to access Earth at Night.')}return;}
+ const v=viewer,g=v.scene.globe;
+ if(!nightEnabled){nightBusy=false;if(nightLayer)nightLayer.show=false;g.show=false;if(tiles)tiles.show=true;if(dayCamera){v.camera.cancelFlight();v.camera.setView(dayCamera);dayCamera=null;}chip('PHOTO 3D ACTIVE');status('Daytime photorealistic 3D tiles.');$('dataNotice').textContent='Real photo-textured 3D tiles. Provider coverage, quota and licensing apply.';v.scene.requestRender();schedulePOIs();return;}
+ nightBusy=true;status('Loading real NASA Earth at Night imagery…');
+ try{
+   if(!nightProvider)nightProvider=await Cesium.IonImageryProvider.fromAssetId(3812);
+   if(epoch!==nightEpoch||!nightEnabled||mode!=='photo')return;
+   if(!nightLayer)nightLayer=v.imageryLayers.addImageryProvider(nightProvider);
+   const center=viewCenter();dayCamera={destination:Cesium.Cartesian3.clone(v.camera.positionWC),orientation:{direction:Cesium.Cartesian3.clone(v.camera.directionWC),up:Cesium.Cartesian3.clone(v.camera.upWC)}};
+   const lon=center?.lon??places[active][1],lat=center?.lat??places[active][2],alt=Math.max(35000,Math.min(1500000,v.camera.positionCartographic.height));
+   if(tiles)tiles.show=false;g.show=true;g.enableLighting=false;nightLayer.show=true;
+   v.camera.cancelFlight();v.camera.flyTo({destination:Cesium.Cartesian3.fromDegrees(lon,lat,alt),orientation:{heading:0,pitch:-Math.PI/2,roll:0},duration:.8});
+   if(photoLabels)photoLabels.show=false;chip('EARTH AT NIGHT');status('NASA Black Marble · real satellite night lights · regional resolution.');$('dataNotice').textContent='Earth at Night: real nighttime satellite imagery on a globe, not nighttime 3D buildings.';v.scene.requestRender();schedulePOIs();
+ }catch(e){if(epoch!==nightEpoch)return;nightEnabled=false;toggle('nightMode',false);g.show=false;if(tiles)tiles.show=true;status('Earth at Night unavailable. Allow asset 3812 in your Cesium ion token and try again.');$('dataNotice').textContent='Night imagery requires Earth at Night (3812) access. Daytime 3D is unchanged.';}
+ finally{if(epoch===nightEpoch)nightBusy=false;}
+}
 function wirePhotoLabels(v){v.camera.moveEnd.addEventListener(schedulePOIs);const handler=new Cesium.ScreenSpaceEventHandler(v.scene.canvas);handler.setInputAction(m=>{const picked=v.scene.pick(m.position);if(picked?.id?.name&&Number.isFinite(picked.id.lon))goPOI(picked.id)},Cesium.ScreenSpaceEventType.LEFT_CLICK)}
 
 
@@ -69,7 +87,7 @@ function startQualityMonitor(v){
  let frames=0,start=performance.now(),seenEpoch=qualityEpoch,slow=0,fast=0,lastChange=performance.now();
  v.scene.postRender.addEventListener(()=>{
  const now=performance.now();
- if(mode!=='photo'||document.hidden||qualityChoice!=='auto'||seenEpoch!==qualityEpoch){frames=0;start=now;slow=0;fast=0;seenEpoch=qualityEpoch;return}
+ if(mode!=='photo'||nightEnabled||document.hidden||qualityChoice!=='auto'||seenEpoch!==qualityEpoch){frames=0;start=now;slow=0;fast=0;seenEpoch=qualityEpoch;return}
  frames++;if(now-start<4000)return;const fps=frames*1000/(now-start);frames=0;start=now;
  if(now-lastChange<12000)return;
  slow=fps<23?slow+1:0;fast=fps>48?fast+1:0;
@@ -84,7 +102,7 @@ function startQualityMonitor(v){
 const blank=()=>({type:'FeatureCollection',features:[]});
 const toggle=(id,on)=>{$(id).classList.toggle('on',on);$(id).setAttribute('aria-checked',String(on))};
 const showPanel=on=>$('panel').classList.toggle('open',on);
-function jump(k){if(!places[k])return;if(mode==='photo'&&viewer)viewer.camera.cancelFlight();active=k;const p=places[k];document.querySelectorAll('.destination').forEach(b=>b.classList.toggle('active',b.dataset.place===k));if(mode==='photo'&&viewer){if(regions[k])viewer.camera.flyTo({destination:Cesium.Rectangle.fromDegrees(...regions[k]),duration:1.5});else{const target=Cesium.Cartesian3.fromDegrees(p[1],p[2]);viewer.camera.flyToBoundingSphere(new Cesium.BoundingSphere(target,200),{offset:new Cesium.HeadingPitchRange(k==='goldengate'?-0.9:-.45,-.8,k==='goldengate'?3400:Math.max(650,1200*Math.pow(2,16-p[3]))),duration:1.2});}}else if(map){if(regions[k]){const b=regions[k];map.fitBounds([[b[0],b[1]],[b[2],b[3]]],{padding:45,pitch:0,bearing:0});}else map.flyTo({center:p.slice(1,3),zoom:p[3],pitch:tilted?62:0,bearing:tilted?-28:0});}if(innerWidth<800)showPanel(false)}
+function jump(k){if(!places[k])return;if(mode==='photo'&&viewer)viewer.camera.cancelFlight();active=k;const p=places[k];document.querySelectorAll('.destination').forEach(b=>b.classList.toggle('active',b.dataset.place===k));if(mode==='photo'&&viewer){if(nightEnabled&&nightLayer?.show){dayCamera=null;viewer.camera.flyTo({destination:Cesium.Cartesian3.fromDegrees(p[1],p[2],regions[k]?Math.max(60000,Math.abs(regions[k][2]-regions[k][0])*95000):35000),orientation:{heading:0,pitch:-Math.PI/2,roll:0},duration:1.2});}else if(regions[k])viewer.camera.flyTo({destination:Cesium.Rectangle.fromDegrees(...regions[k]),duration:1.5});else{const target=Cesium.Cartesian3.fromDegrees(p[1],p[2]);viewer.camera.flyToBoundingSphere(new Cesium.BoundingSphere(target,200),{offset:new Cesium.HeadingPitchRange(k==='goldengate'?-0.9:-.45,-.8,k==='goldengate'?3400:Math.max(650,1200*Math.pow(2,16-p[3]))),duration:1.2});}}else if(map){if(regions[k]){const b=regions[k];map.fitBounds([[b[0],b[1]],[b[2],b[3]]],{padding:45,pitch:0,bearing:0});}else map.flyTo({center:p.slice(1,3),zoom:p[3],pitch:tilted?62:0,bearing:tilted?-28:0});}if(innerWidth<800)showPanel(false)}
 function mapInit(){if(typeof window.maplibregl?.Map!=='function'){chip('MAP UNAVAILABLE');status('Map library failed to load. Check the connection and reload.');return}
 try{map=new maplibregl.Map({container:'map',style:'https://tiles.openfreemap.org/styles/liberty',center:places.downtown.slice(1,3),zoom:16.2,pitch:62,bearing:-28,maxPitch:75,antialias:true});}catch(e){status('WebGL initialization failed: '+e.message);chip('MAP UNAVAILABLE');return}
 map.on('error',e=>{console.warn(e.error||e);if(!ready&&mode==='map'&&!photoBusy)status('Map tiles delayed. Check the connection.')});
@@ -155,9 +173,9 @@ function configureCamera(v){
  window.addEventListener('blur',()=>{safariGesture=false;lastSafariScale=1;});
  v.camera.moveEnd.addEventListener(()=>{if(mode!=='photo')return;const p=v.camera.positionCartographic;if(p)$('locationPill').textContent=Cesium.Math.toDegrees(p.latitude).toFixed(4)+'° N · '+Math.abs(Cesium.Math.toDegrees(p.longitude)).toFixed(4)+'° W';});
 }
-async function photo(provided){if(photoBusy)return;const token=typeof provided==='string'?provided:$('ionToken').value.trim();if(!token){$('modalStatus').textContent='Enter a scoped Cesium ion token.';return}photoBusy=true;$('startCesium').disabled=true;$('modalStatus').textContent='Connecting to photo-textured 3D tiles…';chip('CONNECTING PHOTO 3D');try{await loadCesium();Cesium.Ion.defaultAccessToken=token;if(!viewer){$('cesium').hidden=false;viewer=new Cesium.Viewer('cesium',{globe:false,baseLayer:false,animation:false,timeline:false,geocoder:false,homeButton:false,navigationHelpButton:false,sceneModePicker:false,baseLayerPicker:false,fullscreenButton:false,infoBox:false,selectionIndicator:false,requestRenderMode:false,scene3DOnly:true,shadows:false});configureCamera(viewer);wirePhotoLabels(viewer);startQualityMonitor(viewer);applyGraphics();}
+async function photo(provided){if(photoBusy)return;const token=typeof provided==='string'?provided:$('ionToken').value.trim();if(!token){$('modalStatus').textContent='Enter a scoped Cesium ion token.';return}photoBusy=true;$('startCesium').disabled=true;$('modalStatus').textContent='Connecting to photo-textured 3D tiles…';chip('CONNECTING PHOTO 3D');try{await loadCesium();Cesium.Ion.defaultAccessToken=token;if(!viewer){$('cesium').hidden=false;viewer=new Cesium.Viewer('cesium',{globe:new Cesium.Globe(Cesium.Ellipsoid.WGS84),baseLayer:false,animation:false,timeline:false,geocoder:false,homeButton:false,navigationHelpButton:false,sceneModePicker:false,baseLayerPicker:false,fullscreenButton:false,infoBox:false,selectionIndicator:false,requestRenderMode:false,scene3DOnly:true,shadows:false});viewer.scene.globe.show=false;configureCamera(viewer);wirePhotoLabels(viewer);startQualityMonitor(viewer);applyGraphics();}
 if(tiles){viewer.scene.primitives.remove(tiles);tiles=null}tiles=await Cesium.createGooglePhotorealistic3DTileset({maximumScreenSpaceError:currentGraphics().sse,cacheBytes:currentGraphics().cache*1048576,maximumCacheOverflowBytes:currentGraphics().overflow*1048576});viewer.scene.primitives.add(tiles);applyGraphics();$('map').hidden=true;$('cesium').hidden=false;mode='photo';$('standardMode').classList.remove('selected');$('photorealMode').classList.add('selected');$('dataNotice').textContent='Real photo-textured 3D tiles. Provider coverage, quota and licensing apply.';chip('PHOTO 3D ACTIVE');status('Streaming photorealistic tiles.');$('ionToken').value='';modal(false);viewer.useDefaultRenderLoop=true;viewer.resize();jump(active);applyNight();schedulePOIs()}catch(e){$('cesium').hidden=true;$('map').hidden=false;$('modalStatus').textContent='Photorealistic mode unavailable: '+e.message;chip('PHOTO 3D UNAVAILABLE');status('Photorealistic mode could not start. Standard map remains available.');modal(true);$('modalStatus').textContent='Photorealistic mode unavailable. Check token permissions, allowed URLs and quota.';}finally{photoBusy=false;$('startCesium').disabled=false}}
-function standard(){if(viewer){viewer.camera.cancelFlight();viewer.useDefaultRenderLoop=false;}mode='map';$('map').hidden=false;$('cesium').hidden=true;$('standardMode').classList.add('selected');$('photorealMode').classList.remove('selected');$('dataNotice').textContent='Mapped 3D footprints. Heights may be estimated.';chip(ready?'3D MAP READY':'STARTING MAP');map?.resize();jump(active);applyNight();schedulePOIs()}
+function standard(){if(nightEnabled){nightEnabled=false;applyNight();}if(viewer){viewer.camera.cancelFlight();viewer.useDefaultRenderLoop=false;}mode='map';$('map').hidden=false;$('cesium').hidden=true;$('standardMode').classList.add('selected');$('photorealMode').classList.remove('selected');$('dataNotice').textContent='Mapped 3D footprints. Heights may be estimated.';chip(ready?'3D MAP READY':'STARTING MAP');map?.resize();jump(active);applyNight();schedulePOIs()}
 document.querySelectorAll('[data-place]').forEach(el=>el.onclick=()=>jump(el.dataset.place));$('search').oninput=()=>{const q=$('search').value.toLowerCase().trim(),r=$('searchResults');r.replaceChildren();r.hidden=!q;if(!q)return;for(const [k,p] of Object.entries(places).filter(([,v])=>v[0].toLowerCase().includes(q))){const b=document.createElement('button');b.textContent=p[0];b.onclick=()=>{jump(k);r.hidden=true;$('search').value=p[0]};r.append(b)}if(!r.children.length)r.textContent='No featured destination matches.'};
 $('qualitySelect').onchange=()=>{qualityChoice=$('qualitySelect').value;effectiveQuality=qualityChoice==='auto'?initialQuality():qualityChoice;try{localStorage.setItem('california-quality',qualityChoice)}catch(_){}applyGraphics()};window.addEventListener('resize',()=>{if(viewer)applyGraphics()});applyGraphics();
 $('landmarkLabels').onclick=()=>{labelsEnabled=!labelsEnabled;toggle('landmarkLabels',labelsEnabled);if(!labelsEnabled){++poiGeneration;poiAbort?.abort()}updateLabels();if(labelsEnabled)schedulePOIs()};
