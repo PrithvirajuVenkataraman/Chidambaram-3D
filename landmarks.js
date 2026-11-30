@@ -6,6 +6,7 @@
 (function () {
   'use strict';
   const ANCHOR = [79.69333, 11.39944];
+  // Reference-based massing study. Positions are NOT surveyed.
   function installTemple(map) {
     const T = window.THREE;
     if (!T || !window.maplibregl) return false;
@@ -19,10 +20,10 @@
       granite:material('#787a72'),stone:material('#9b9080'),shadow:material('#504d44'),
       ochre:material('#bf9971'),sand:material('#d2b18a'),
       light:material('#e2cba5'),lime:material('#e5d4b4'),
-      terracotta:material('#aa644e'),red:material('#a74d3d'),
+      terracotta:material('#9b6957'),red:material('#8e5847'),
       bronze:material('#99713d',{metalness:.18}),gold:material('#dbb34b',{metalness:.35,roughness:.46}),
       goldLight:material('#f0d681',{metalness:.24}),wood:material('#5e4334'),
-      darkRoof:material('#6e4d42'),water:material('#508d9b',{roughness:.32,metalness:.11}),
+      darkRoof:material('#5b5148'),water:material('#508d9b',{roughness:.32,metalness:.11}),
       earth:material('#b9a78d'),green:material('#567e50'),green2:material('#74864e'),
       trunk:material('#6c5f45')
     };
@@ -78,9 +79,10 @@
     // The entrance gate has a real opening (two feet and a lintel, no solid block).
     // Each tapered storey has miniature icon niches, pilasters and cornice bands.
     const nichePieces=[],bandPieces=[],towerFinials=[];
-    function gopuram(x,z,angle=0,scale=1){
+    function gopuram(x,z,angle=0,scale=1,region='east'){
       const g=new T.Group();g.position.set(x,0,z);g.rotation.y=angle;g.scale.setScalar(scale);root.add(g);
       const baseW=31,baseD=16,baseH=13;
+      const accent = region==='east'?m.sand:region==='south'?m.ochre:region==='north'?m.light:m.stone;
       box(g,-10.3,baseH/2,0,10.4,baseH,baseD,m.granite);
       box(g, 10.3,baseH/2,0,10.4,baseH,baseD,m.granite);
       box(g,0,11.7,0,10.6,2.5,baseD,m.granite);
@@ -90,7 +92,7 @@
         box(g,x,7.1,8.2,1.1,11.5,1,m.sand);
       }
       // Batch small decorative niches to limit GPU draw calls on mobile.
-      const nichePoints=[],statuePoints=[],headPoints=[];
+      const nichePoints=[],statuePoints=[],headPoints=[],reliefPoints=[],pilasterPoints=[],kuduPoints=[];
       function instanced(parent,geo,ma,points){
         const mesh=new T.InstancedMesh(geo,ma,points.length),d=new T.Object3D();
         points.forEach((p,i)=>{d.position.set(p[0],p[1],p[2]);d.updateMatrix();mesh.setMatrixAt(i,d.matrix)});
@@ -99,7 +101,7 @@
       // Seven progressively smaller sculpted levels above a stone base.
       for(let j=0;j<7;j++){
         const y=15.7+j*4.6, w=33-j*2.65,d=16.8-j*1.1;
-        box(g,0,y,0,w,3.9,d,j%2?m.light:m.ochre);
+        box(g,0,y,0,w,3.9,d,j%2?accent:m.ochre);
         box(g,0,y+2.18,0,w+1.5,.72,d+1.8,m.terracotta);
         box(g,0,y-1.85,0,w+.8,.68,d+.8,m.sand);
         const count=Math.max(3,Math.round(w/3.5));
@@ -110,15 +112,23 @@
             nichePoints.push([px,y,.5*side*d]);
             statuePoints.push([px,y,.5*side*d+side*.42]);
             headPoints.push([px,y+1.08,.5*side*d+side*.65]);
+            reliefPoints.push([px,y-.65,.5*side*d+side*.74]);
+            pilasterPoints.push([px+w/count/2,y,.5*side*d+side*.33]);
+            if(k%2===0)kuduPoints.push([px,y+2.18,.5*side*(d+.5)]);
           }
         }
         for(const side of [-1,1]){
           box(g,side*(w/2-.75),y,0,1.1,3.1,d,m.sand);
         }
       }
+      // Shadowed recess, torso and head forms suggest relief sculpture.
+      // They are deliberately not presented as faithful copies of sacred figures.
       instanced(g,cuboid(1.6,2.7,.6),m.shadow,nichePoints);
       instanced(g,cuboid(1.05,1.95,.7),m.sand,statuePoints);
       instanced(g,new T.CylinderGeometry(.32,.36,.65,6),m.light,headPoints);
+      instanced(g,new T.SphereGeometry(.42,6,5),m.bronze,reliefPoints);
+      instanced(g,cuboid(.24,2.6,.36),m.light,pilasterPoints);
+      instanced(g,new T.TorusGeometry(.54,.15,5,9,Math.PI),m.terracotta,kuduPoints);
       box(g,0,48.45,0,15.5,1.4,6,m.terracotta);
       for(let i=-2;i<=2;i++){
         cylinder(g,i*3.0,50,0,.5,.75,2.0,m.gold);
@@ -127,10 +137,10 @@
       return g;
     }
     // Correct directional identity, approximate positions and dimensions.
-    gopuram(0,-164,0,1);             // north
-    gopuram(0,164,Math.PI,1);        // south
-    gopuram(-183,0,Math.PI/2,1);     // west
-    gopuram(183,0,-Math.PI/2,1);     // east
+    gopuram(0,-164,0,1,'north');             // north
+    gopuram(0,164,Math.PI,1,'south');        // south
+    gopuram(-183,0,Math.PI/2,.92,'west');     // west
+    gopuram(183,0,-Math.PI/2,1,'east');     // east
 
     // Colonnaded mandapa with fully open sides and a roof, not a solid block.
     const columnInstances=[],capInstances=[],plinthInstances=[];
@@ -152,9 +162,9 @@
       }
     }
     // Named spaces based on published historic plans, illustrative proportions.
-    mandapa(-104,-84,84,47,8,{perimeterOnly:false,roof:m.terracotta}); // thousand-pillar hall, indicative
-    mandapa(-93,103,88,29,8,{perimeterOnly:false,roof:m.ochre}); // pavilion colonnade
-    mandapa(72,-85,73,29,8,{perimeterOnly:true,roof:m.ochre}); // large hall
+    mandapa(118,-84,86,51,8,{perimeterOnly:false,roof:m.darkRoof}); // Raj Sabha, east of Sivaganga, indicative
+    mandapa(-92,108,76,28,8,{perimeterOnly:false,roof:m.ochre}); // southern pavilion colonnade
+    mandapa(-110,-86,60,39,8,{perimeterOnly:true,roof:m.ochre}); // Devi shrine pavilion west of Sivaganga
     mandapa(10,80,85,31,8,{perimeterOnly:true,roof:m.terracotta});
     mandapa(7,-20,54,41,7,{perimeterOnly:true,roof:m.darkRoof});
     details(cuboid(2.2,6.5,2.2),m.stone,columnInstances);
@@ -183,16 +193,24 @@
       }
       cylinder(v,0,24,0,1,1.7,3,m.gold,12);
     }
-    vimana(105,88,.9);vimana(-101,43,.9);vimana(107,105,.76);
+    vimana(105,88,.9);vimana(-115,-91,.9);vimana(107,105,.76);
     vimana(107,-112,.8);vimana(-14,98,.65);vimana(-40,-111,.7);
     // Sivaganga tank in northern quadrant; broad descending stone steps.
     // Plan is reference-only and not a geodetic survey.
-    const waterX=63,waterZ=-113;
+    const waterX=-14,waterZ=-113;
     box(root,waterX,.18,waterZ,90,.6,63,m.granite);
     for(let k=0;k<5;k++){
       box(root,waterX,.52+k*.14,waterZ,88-k*4,.23,61-k*4,k%2?m.light:m.stone);
     }
     box(root,waterX,1.56,waterZ,68,.14,41,m.water);
+    // Steps visibly descend from the four tank edges.
+    for(let i=0;i<5;i++){
+      const width=90-i*4,depth=63-i*4,y=1.95-i*.14;
+      box(root,waterX,y,waterZ-depth/2,width,.23,1.25,m.light);
+      box(root,waterX,y,waterZ+depth/2,width,.23,1.25,m.light);
+      box(root,waterX-width/2,y,waterZ,1.25,.23,depth,m.light);
+      box(root,waterX+width/2,y,waterZ,1.25,.23,depth,m.light);
+    }
     // Surrounding paths, boundary plinths and planter patches.
     for(let z of [-147,-124,124,145]){
       box(root,0,.64,z,120,.45,3,m.light);
@@ -201,6 +219,12 @@
       box(root,x,.64,0,3,.45,115,m.light);
     }
     const trunks=[],crowns=[];
+    // A few carved stone lamp posts and marker pedestals, illustrative.
+    for(const [px,pz] of [[-55,40],[-55,-5],[76,50],[76,-8]]){
+      cylinder(root,px,2.6,pz,.7,.95,5.2,m.stone,10);
+      cylinder(root,px,5.5,pz,2.0,.5,.65,m.bronze,12);
+      cylinder(root,px,6.05,pz,.42,.5,.7,m.gold,10);
+    }
     const trees=[[-152,-118],[-150,-56],[-155,53],[-147,127],
       [150,-136],[151,-61],[150,45],[150,128],
       [-55,145],[-54,-144],[120,53],[-130,10],[120,-20]];
