@@ -54,3 +54,5 @@ No build tools, database, or environment variables are required for the default 
 - If GIS data fails to load, toggle the county survey layer off to keep the free 3D buildings.
 - If Google photoreal tiles fail, verify Cesium ion entitlements and quota, and check the console.
 - On mobile, open the map panel using the menu icon. Chrome and Safari need WebGL.
+## Vercel environment configuration
+Set CESIUM_ION_TOKEN under Project Settings > Environment Variables, Production, then redeploy. The /api/cesium-config serverless function exposes this public browser token to CesiumJS and starts photorealistic mode automatically. Restrict the token to assets:read, Google Photorealistic 3D Tiles and the deployed website URL. Never use a private-scope token. The token is visible to visitors in browser network requests; the environment variable keeps it out of Git history, not out of browsers. Without a configured token the standard map and manual token dialog remain available.
