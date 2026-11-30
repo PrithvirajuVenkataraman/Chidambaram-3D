@@ -111,3 +111,5 @@ body.panel-open #atlasShell.compact .destination-dock,body.panel-open #atlasShel
 #atlasShell.short .dock-heading button{min-height:28px}
 #atlasShell.short .quick-links button{min-height:40px}
 #atlasShell .cesium-viewer,#atlasShell .cesium-viewer-cesiumWidgetContainer,#atlasShell .cesium-widget{max-width:100%;max-height:100%;min-width:0;min-height:0}
+
+.survey-state{margin:-6px 0 14px;padding:9px 11px;border:1px solid #496575;border-radius:8px;background:#173440;color:#c8e5ed;font-size:12px;line-height:1.5;overflow-wrap:anywhere}
