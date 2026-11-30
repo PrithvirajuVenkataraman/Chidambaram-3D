@@ -125,7 +125,6 @@
         const sun=new T.DirectionalLight(0xffefc9,2.3);sun.position.set(-90,220,125);this.scene.add(sun);
         this.renderer=new T.WebGLRenderer({canvas:m.getCanvas(),context:gl,antialias:true});
         this.renderer.autoClear=false;
-        this.renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,2));
         this.transform=new T.Matrix4().makeTranslation(origin.x,origin.y,origin.z)
           .scale(new T.Vector3(scale,-scale,scale))
           .multiply(new T.Matrix4().makeRotationX(Math.PI/2));
@@ -137,7 +136,6 @@
         this.camera.projectionMatrix = new T.Matrix4().fromArray(projection).multiply(this.transform);
         this.renderer.resetState();
         this.renderer.render(this.scene,this.camera);
-        map.triggerRepaint();
       },
       onRemove(){ if(this.renderer)this.renderer.dispose(); }
     };
