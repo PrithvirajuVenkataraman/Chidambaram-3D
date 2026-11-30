@@ -45,23 +45,72 @@ async function loadPOIs(){
  const query='[out:json][timeout:8];(nwr'+around+'["name"]["tourism"~"^(attraction|museum|gallery|viewpoint|zoo|aquarium)$"];nwr'+around+'["name"]["historic"];nwr'+around+'["name"]["amenity"~"^(university|library|theatre|townhall|place_of_worship|hospital)$"];nwr'+around+'["name"]["leisure"~"^(stadium|park)$"];nwr'+around+'["name"]["building"~"^(civic|public|cathedral|church|university|train_station)$"];);out center 100;';
  try{const r=await fetch('https://overpass-api.de/api/interpreter',{method:'POST',body:new URLSearchParams({data:query}),signal:controller.signal});if(!r.ok)throw Error('POI service unavailable');const data=await r.json();if(generation!==poiGeneration||!labelsEnabled)return;nearbyPOIs=(data.elements||[]).map(e=>({name:e.tags?.name,lon:e.lon??e.center?.lon,lat:e.lat??e.center?.lat,featured:false})).filter(p=>p.name&&Number.isFinite(p.lon)&&Number.isFinite(p.lat));updateLabels()}catch(_){if(generation===poiGeneration)lastPOIKey=''}finally{clearTimeout(t)}
 }
-let nightLayer=null,nightProvider=null,nightEpoch=0,dayCamera=null,nightBusy=false;
+let nightLayer=null,nightProvider=null,nightEpoch=0,dayCamera=null,nightBusy=false,viewLighting='day',nightShader=null;
+function syncLighting(){document.querySelectorAll('[data-lighting]').forEach(b=>{const on=b.dataset.lighting===viewLighting;b.classList.toggle('selected',on);b.setAttribute('aria-pressed',String(on))})}
+function simulatedNightShader(){
+ if(nightShader)return nightShader;
+ // Daytime textures are baked. Preserve their geometry and texture detail;
+ // add a cool ambient tone and a restrained procedural facade emission.
+ // This is artistic illumination, not surveyed window or streetlight data.
+ nightShader=new Cesium.CustomShader({
+  lightingModel:Cesium.LightingModel.UNLIT,
+  fragmentShaderText:`
+   float hashCell(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
+   void fragmentMain(FragmentInput fsInput,inout czm_modelMaterial material){
+    vec3 original=material.diffuse;
+    vec3 normal=normalize(fsInput.attributes.normalEC);
+    vec3 up=normalize(-czm_view[2].xyz); 
+    // Use world-space radial up rather than camera orientation.
+    vec3 radial=normalize(fsInput.attributes.positionWC);
+    vec3 radialEC=normalize(mat3(czm_view)*radial);
+    float facade=1.0-smoothstep(0.18,0.58,abs(dot(normal,radialEC)));
+    vec3 p=fsInput.attributes.positionWC;
+    // Use local orientation projections on a fixed world grid.
+    vec3 east=normalize(cross(vec3(0.0,0.0,1.0),radial));
+    vec3 north=cross(radial,east);
+    vec3 nWorld=normalize(mat3(czm_inverseView)*normal);
+    float side=abs(dot(nWorld,east));
+    float across=mix(dot(p,east),dot(p,north),step(0.5,side));
+    float height=length(p)-6370000.0;
+    vec2 grid=vec2(across/3.2,height/3.5);
+    vec2 cell=floor(grid), f=fract(grid);
+    float windowMask=step(0.20,f.x)*(1.0-step(0.74,f.x))*step(0.27,f.y)*(1.0-step(0.66,f.y));
+    float lit=step(0.70,hashCell(cell));
+    float luminance=dot(original,vec3(.2126,.7152,.0722));
+    float wall=smoothstep(.12,.48,luminance);
+    vec3 ambient=original*vec3(.32,.40,.57)+vec3(.022,.032,.055);
+    vec3 glow=vec3(1.0,.72,.36)*windowMask*lit*facade*wall*.72;
+    material.diffuse=clamp(ambient+glow,0.0,1.0);
+   }`
+ });
+ return nightShader;
+}
 async function applyNight(){
- const epoch=++nightEpoch;toggle('nightMode',nightEnabled);
- if(!viewer||mode!=='photo'){if(nightEnabled){nightEnabled=false;toggle('nightMode',false);status('Open photorealistic mode first to access Earth at Night.')}return;}
+ const epoch=++nightEpoch;nightEnabled=viewLighting==='satellite';syncLighting();
+ if(!viewer||mode!=='photo'){if(viewLighting!=='day'){viewLighting='day';nightEnabled=false;syncLighting();status('Open photorealistic mode first.')}return;}
  const v=viewer,g=v.scene.globe;
- if(!nightEnabled){nightBusy=false;if(nightLayer)nightLayer.show=false;g.show=false;if(tiles)tiles.show=true;if(dayCamera){v.camera.cancelFlight();v.camera.setView(dayCamera);dayCamera=null;}chip('PHOTO 3D ACTIVE');status('Daytime photorealistic 3D tiles.');$('dataNotice').textContent='Real photo-textured 3D tiles. Provider coverage, quota and licensing apply.';v.scene.requestRender();schedulePOIs();return;}
- nightBusy=true;status('Loading real NASA Earth at Night imagery…');
+ if(viewLighting!=='satellite'){
+   nightBusy=false;if(nightLayer)nightLayer.show=false;g.show=false;if(tiles)tiles.show=true;
+   if(dayCamera){v.camera.cancelFlight();v.camera.setView(dayCamera);dayCamera=null;}
+   try{if(tiles)tiles.customShader=viewLighting==='night3d'?simulatedNightShader():undefined;}
+   catch(e){viewLighting='day';syncLighting();if(tiles)tiles.customShader=undefined;status('Simulated 3D lighting unavailable on this device.');return;}
+   v.scene.backgroundColor=viewLighting==='night3d'?Cesium.Color.fromCssColorString('#060d20'):Cesium.Color.BLACK;
+   chip(viewLighting==='night3d'?'3D NIGHT · SIMULATED':'PHOTO 3D ACTIVE');
+   status(viewLighting==='night3d'?'3D night: original buildings with simulated facade illumination.':'Daytime photorealistic 3D tiles.');
+   $('dataNotice').textContent=viewLighting==='night3d'?'Original photo-textured buildings, with artistic nighttime shading and procedural facade lights. Not actual nighttime photography.':'Real photo-textured 3D tiles. Provider coverage, quota and licensing apply.';
+   v.scene.requestRender();schedulePOIs();return;
+ }
+ nightBusy=true;status('Loading NASA Earth at Night imagery…');
  try{
    if(!nightProvider)nightProvider=await Cesium.IonImageryProvider.fromAssetId(3812);
-   if(epoch!==nightEpoch||!nightEnabled||mode!=='photo')return;
+   if(epoch!==nightEpoch||viewLighting!=='satellite'||mode!=='photo')return;
    if(!nightLayer)nightLayer=v.imageryLayers.addImageryProvider(nightProvider);
    const center=viewCenter();dayCamera={destination:Cesium.Cartesian3.clone(v.camera.positionWC),orientation:{direction:Cesium.Cartesian3.clone(v.camera.directionWC),up:Cesium.Cartesian3.clone(v.camera.upWC)}};
    const lon=center?.lon??places[active][1],lat=center?.lat??places[active][2],alt=Math.max(35000,Math.min(1500000,v.camera.positionCartographic.height));
-   if(tiles)tiles.show=false;g.show=true;g.enableLighting=false;nightLayer.show=true;
+   if(tiles){tiles.customShader=undefined;tiles.show=false;}g.show=true;g.enableLighting=false;nightLayer.show=true;
    v.camera.cancelFlight();v.camera.flyTo({destination:Cesium.Cartesian3.fromDegrees(lon,lat,alt),orientation:{heading:0,pitch:-Math.PI/2,roll:0},duration:.8});
-   if(photoLabels)photoLabels.show=false;chip('EARTH AT NIGHT');status('NASA Black Marble · real satellite night lights · regional resolution.');$('dataNotice').textContent='Earth at Night: real nighttime satellite imagery on a globe, not nighttime 3D buildings.';v.scene.requestRender();schedulePOIs();
- }catch(e){if(epoch!==nightEpoch)return;nightEnabled=false;toggle('nightMode',false);g.show=false;if(tiles)tiles.show=true;status('Earth at Night unavailable. Allow asset 3812 in your Cesium ion token and try again.');$('dataNotice').textContent='Night imagery requires Earth at Night (3812) access. Daytime 3D is unchanged.';}
+   if(photoLabels)photoLabels.show=false;chip('SATELLITE NIGHT');status('NASA Black Marble · regional satellite night lights.');$('dataNotice').textContent='Real nighttime satellite imagery, not individual 3D buildings.';v.scene.requestRender();
+ }catch(e){if(epoch!==nightEpoch)return;viewLighting='day';nightEnabled=false;syncLighting();g.show=false;if(tiles){tiles.show=true;tiles.customShader=undefined;}status('Satellite Night unavailable. Check access to asset 3812.');}
  finally{if(epoch===nightEpoch)nightBusy=false;}
 }
 function wirePhotoLabels(v){v.camera.moveEnd.addEventListener(schedulePOIs);const handler=new Cesium.ScreenSpaceEventHandler(v.scene.canvas);handler.setInputAction(m=>{const picked=v.scene.pick(m.position);if(picked?.id?.name&&Number.isFinite(picked.id.lon))goPOI(picked.id)},Cesium.ScreenSpaceEventType.LEFT_CLICK)}
@@ -175,11 +224,11 @@ function configureCamera(v){
 }
 async function photo(provided){if(photoBusy)return;const token=typeof provided==='string'?provided:$('ionToken').value.trim();if(!token){$('modalStatus').textContent='Enter a scoped Cesium ion token.';return}photoBusy=true;$('startCesium').disabled=true;$('modalStatus').textContent='Connecting to photo-textured 3D tiles…';chip('CONNECTING PHOTO 3D');try{await loadCesium();Cesium.Ion.defaultAccessToken=token;if(!viewer){$('cesium').hidden=false;viewer=new Cesium.Viewer('cesium',{globe:new Cesium.Globe(Cesium.Ellipsoid.WGS84),baseLayer:false,animation:false,timeline:false,geocoder:false,homeButton:false,navigationHelpButton:false,sceneModePicker:false,baseLayerPicker:false,fullscreenButton:false,infoBox:false,selectionIndicator:false,requestRenderMode:false,scene3DOnly:true,shadows:false});viewer.scene.globe.show=false;configureCamera(viewer);wirePhotoLabels(viewer);startQualityMonitor(viewer);applyGraphics();}
 if(tiles){viewer.scene.primitives.remove(tiles);tiles=null}tiles=await Cesium.createGooglePhotorealistic3DTileset({maximumScreenSpaceError:currentGraphics().sse,cacheBytes:currentGraphics().cache*1048576,maximumCacheOverflowBytes:currentGraphics().overflow*1048576});viewer.scene.primitives.add(tiles);applyGraphics();$('map').hidden=true;$('cesium').hidden=false;mode='photo';$('standardMode').classList.remove('selected');$('photorealMode').classList.add('selected');$('dataNotice').textContent='Real photo-textured 3D tiles. Provider coverage, quota and licensing apply.';chip('PHOTO 3D ACTIVE');status('Streaming photorealistic tiles.');$('ionToken').value='';modal(false);viewer.useDefaultRenderLoop=true;viewer.resize();jump(active);applyNight();schedulePOIs()}catch(e){$('cesium').hidden=true;$('map').hidden=false;$('modalStatus').textContent='Photorealistic mode unavailable: '+e.message;chip('PHOTO 3D UNAVAILABLE');status('Photorealistic mode could not start. Standard map remains available.');modal(true);$('modalStatus').textContent='Photorealistic mode unavailable. Check token permissions, allowed URLs and quota.';}finally{photoBusy=false;$('startCesium').disabled=false}}
-function standard(){if(nightEnabled){nightEnabled=false;applyNight();}if(viewer){viewer.camera.cancelFlight();viewer.useDefaultRenderLoop=false;}mode='map';$('map').hidden=false;$('cesium').hidden=true;$('standardMode').classList.add('selected');$('photorealMode').classList.remove('selected');$('dataNotice').textContent='Mapped 3D footprints. Heights may be estimated.';chip(ready?'3D MAP READY':'STARTING MAP');map?.resize();jump(active);applyNight();schedulePOIs()}
+function standard(){if(viewLighting!=='day'){viewLighting='day';applyNight();}if(viewer){viewer.camera.cancelFlight();viewer.useDefaultRenderLoop=false;}mode='map';$('map').hidden=false;$('cesium').hidden=true;$('standardMode').classList.add('selected');$('photorealMode').classList.remove('selected');$('dataNotice').textContent='Mapped 3D footprints. Heights may be estimated.';chip(ready?'3D MAP READY':'STARTING MAP');map?.resize();jump(active);applyNight();schedulePOIs()}
 document.querySelectorAll('[data-place]').forEach(el=>el.onclick=()=>jump(el.dataset.place));$('search').oninput=()=>{const q=$('search').value.toLowerCase().trim(),r=$('searchResults');r.replaceChildren();r.hidden=!q;if(!q)return;for(const [k,p] of Object.entries(places).filter(([,v])=>v[0].toLowerCase().includes(q))){const b=document.createElement('button');b.textContent=p[0];b.onclick=()=>{jump(k);r.hidden=true;$('search').value=p[0]};r.append(b)}if(!r.children.length)r.textContent='No featured destination matches.'};
 $('qualitySelect').onchange=()=>{qualityChoice=$('qualitySelect').value;effectiveQuality=qualityChoice==='auto'?initialQuality():qualityChoice;try{localStorage.setItem('california-quality',qualityChoice)}catch(_){}applyGraphics()};window.addEventListener('resize',()=>{if(viewer)applyGraphics()});applyGraphics();
 $('landmarkLabels').onclick=()=>{labelsEnabled=!labelsEnabled;toggle('landmarkLabels',labelsEnabled);if(!labelsEnabled){++poiGeneration;poiAbort?.abort()}updateLabels();if(labelsEnabled)schedulePOIs()};
-$('nightMode').onclick=()=>{nightEnabled=!nightEnabled;applyNight()};
+document.querySelectorAll('[data-lighting]').forEach(b=>b.onclick=()=>{viewLighting=b.dataset.lighting;applyNight()});syncLighting();
 $('openPanel').onclick=()=>showPanel(true);$('closePanel').onclick=()=>showPanel(false);$('perspective').onclick=()=>{tilted=!tilted;toggle('perspective',tilted);if(mode==='map')map?.easeTo({pitch:tilted?62:0,bearing:tilted?-28:0});else if(viewer){viewer.camera.cancelFlight();viewer.camera.setView({orientation:{heading:viewer.camera.heading,pitch:tilted?-.8:-Math.PI/2,roll:0}})}};
 $('survey').onclick=()=>{survey=!survey;toggle('survey',survey);++request;abort?.abort();if(survey)schedule();else{clearSurvey();status('Standard map buildings active.')}};
 $('photorealMode').onclick=()=>{if(mode!=='photo'){if(configuredToken)photo(configuredToken);else modal(true)}};$('standardMode').onclick=standard;$('modalClose').onclick=()=>modal(false);$('modalBackdrop').onclick=e=>{if(e.target===$('modalBackdrop'))modal(false)};document.addEventListener('keydown',e=>{if(e.key==='Escape')modal(false)});$('startCesium').onclick=()=>photo();$('zoomIn').onclick=()=>mode==='photo'?viewer?.camera.zoomIn(250):map?.zoomIn();$('zoomOut').onclick=()=>mode==='photo'?viewer?.camera.zoomOut(250):map?.zoomOut();$('reset').onclick=()=>mode==='photo'?jump(active):map?.easeTo({bearing:0});mapInit();
