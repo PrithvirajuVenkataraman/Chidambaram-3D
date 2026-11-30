@@ -153,10 +153,10 @@ function startQualityMonitor(v){
 
 const blank=()=>({type:'FeatureCollection',features:[]});
 const toggle=(id,on)=>{$(id).classList.toggle('on',on);$(id).setAttribute('aria-checked',String(on))};
-function selectPanelTab(tab){const places=tab==='places';$('placesPane').hidden=!places;$('settingsPane').hidden=places;$('placesTab').setAttribute('aria-pressed',String(places));$('settingsTab').setAttribute('aria-pressed',String(!places));$('panel').scrollTop=0;}
+function selectPanelTab(tab){const places=tab==='places';$('placesPane').hidden=!places;$('settingsPane').hidden=places;$('placesTab').setAttribute('aria-pressed',String(places));$('settingsTab').setAttribute('aria-pressed',String(!places));$('placesPane').scrollTop=0;$('settingsPane').scrollTop=0;}
 const showPanel=on=>{const panel=$('panel');panel.classList.toggle('open',on);panel.inert=!on;panel.setAttribute('aria-hidden',String(!on));$('openPanel').setAttribute('aria-expanded',String(on));document.body.classList.toggle('panel-open',on);if(on)selectPanelTab('places');};
 $('placesTab').onclick=()=>selectPanelTab('places');$('settingsTab').onclick=()=>selectPanelTab('settings');$('allCities').onclick=()=>{showPanel(true);selectPanelTab('places')};
-function jump(k){if(!places[k])return;if(mode==='photo'&&viewer)viewer.camera.cancelFlight();active=k;const p=places[k];document.querySelectorAll('.destination').forEach(b=>b.classList.toggle('active',b.dataset.place===k));if(mode==='photo'&&viewer){if(nightEnabled&&nightLayer?.show){dayCamera=null;viewer.camera.flyTo({destination:Cesium.Cartesian3.fromDegrees(p[1],p[2],regions[k]?Math.max(60000,Math.abs(regions[k][2]-regions[k][0])*95000):35000),orientation:{heading:0,pitch:-Math.PI/2,roll:0},duration:1.2});}else if(regions[k])viewer.camera.flyTo({destination:Cesium.Rectangle.fromDegrees(...regions[k]),duration:1.5});else{const target=Cesium.Cartesian3.fromDegrees(p[1],p[2]);viewer.camera.flyToBoundingSphere(new Cesium.BoundingSphere(target,200),{offset:new Cesium.HeadingPitchRange(k==='goldengate'?-0.9:-.45,-.8,k==='goldengate'?3400:k==='hoover'?1800:Math.max(650,1200*Math.pow(2,16-p[3]))),duration:1.2});}}else if(map){if(regions[k]){const b=regions[k];map.fitBounds([[b[0],b[1]],[b[2],b[3]]],{padding:45,pitch:0,bearing:0});}else map.flyTo({center:p.slice(1,3),zoom:p[3],pitch:tilted?62:0,bearing:tilted?-28:0});}if(matchMedia('(max-width: 900px), (max-height: 520px)').matches)showPanel(false)}
+function jump(k){if(!places[k])return;if(mode==='photo'&&viewer)viewer.camera.cancelFlight();active=k;const p=places[k];document.querySelectorAll('.destination').forEach(b=>b.classList.toggle('active',b.dataset.place===k));if(mode==='photo'&&viewer){if(nightEnabled&&nightLayer?.show){dayCamera=null;viewer.camera.flyTo({destination:Cesium.Cartesian3.fromDegrees(p[1],p[2],regions[k]?Math.max(60000,Math.abs(regions[k][2]-regions[k][0])*95000):35000),orientation:{heading:0,pitch:-Math.PI/2,roll:0},duration:1.2});}else if(regions[k])viewer.camera.flyTo({destination:Cesium.Rectangle.fromDegrees(...regions[k]),duration:1.5});else{const target=Cesium.Cartesian3.fromDegrees(p[1],p[2]);viewer.camera.flyToBoundingSphere(new Cesium.BoundingSphere(target,200),{offset:new Cesium.HeadingPitchRange(k==='goldengate'?-0.9:-.45,-.8,k==='goldengate'?3400:k==='hoover'?1800:Math.max(650,1200*Math.pow(2,16-p[3]))),duration:1.2});}}else if(map){if(regions[k]){const b=regions[k];map.fitBounds([[b[0],b[1]],[b[2],b[3]]],{padding:45,pitch:0,bearing:0});}else map.flyTo({center:p.slice(1,3),zoom:p[3],pitch:tilted?62:0,bearing:tilted?-28:0});}if($('atlasShell').classList.contains('compact'))showPanel(false)}
 function mapInit(){if(typeof window.maplibregl?.Map!=='function'){chip('MAP UNAVAILABLE');status('Map library failed to load. Check the connection and reload.');return}
 try{map=new maplibregl.Map({container:'map',style:'https://tiles.openfreemap.org/styles/liberty',center:places.downtown.slice(1,3),zoom:16.2,pitch:62,bearing:-28,maxPitch:75,antialias:true});}catch(e){status('WebGL initialization failed: '+e.message);chip('MAP UNAVAILABLE');return}
 map.on('error',e=>{console.warn(e.error||e);if(!ready&&mode==='map'&&!photoBusy)status('Map tiles delayed. Check the connection.')});
@@ -234,8 +234,29 @@ function buildCatalog(){const root=$('destinations');const state=$('regionFilter
 $('regionFilter').onchange=buildCatalog;buildCatalog();
 document.querySelectorAll('[data-place]').forEach(el=>el.onclick=()=>jump(el.dataset.place));$('search').oninput=()=>{const q=$('search').value.toLowerCase().trim(),r=$('searchResults');r.replaceChildren();r.hidden=!q;if(!q)return;for(const [k,p] of Object.entries(places).filter(([,v])=>v[0].toLowerCase().includes(q))){const b=document.createElement('button');b.textContent=p[0];b.onclick=()=>{jump(k);r.hidden=true;$('search').value=p[0]};r.append(b)}if(!r.children.length)r.textContent='No featured destination matches.'};
 $('qualitySelect').onchange=()=>{qualityChoice=$('qualitySelect').value;effectiveQuality=qualityChoice==='auto'?initialQuality():qualityChoice;try{localStorage.setItem('california-quality',qualityChoice)}catch(_){}applyGraphics()};let viewportFrame=0;
-function syncViewport(){if(viewportFrame)return;viewportFrame=requestAnimationFrame(()=>{viewportFrame=0;const vv=window.visualViewport;const h=Math.round(vv?.height||innerHeight),w=Math.round(vv?.width||innerWidth);const zoom=vv?.scale||1;const root=document.documentElement;root.style.setProperty('--view-height',(zoom>1.01?innerHeight:h)+'px');root.style.setProperty('--view-width',(zoom>1.01?innerWidth:w)+'px');root.style.setProperty('--view-top',(zoom>1.01?0:Math.max(0,vv?.offsetTop||0))+'px');const bar=$('openPanel').closest('.topbar');root.style.setProperty('--header-height',Math.ceil(bar.getBoundingClientRect().height)+'px');if(mode==='map')map?.resize();else if(viewer){viewer.resize();viewer.scene.requestRender()}})}
-window.addEventListener('resize',()=>{syncViewport();if(viewer)applyGraphics()});window.visualViewport?.addEventListener('resize',syncViewport);window.addEventListener('orientationchange',syncViewport);if(window.ResizeObserver)new ResizeObserver(syncViewport).observe($('openPanel').closest('.topbar'));syncViewport();applyGraphics();
+function syncViewport(){
+ if(viewportFrame)return;
+ viewportFrame=requestAnimationFrame(()=>{
+ viewportFrame=0;
+ const vv=window.visualViewport,root=document.documentElement,shell=$('atlasShell');
+ const w=Math.max(1,Math.floor(vv?.width||root.clientWidth||innerWidth));
+ const h=Math.max(1,Math.floor(vv?.height||root.clientHeight||innerHeight));
+ // Every UI element shares the same visible viewport rectangle, including on iOS
+ // when the browser chrome, keyboard, or page zoom changes the visual viewport.
+ shell.style.width=w+'px';shell.style.height=h+'px';
+ shell.style.left=Math.max(0,vv?.pageLeft??window.scrollX??0)+'px';
+ shell.style.top=Math.max(0,vv?.pageTop??window.scrollY??0)+'px';
+ shell.classList.toggle('compact',w<=900||h<=520);
+ shell.classList.toggle('short',h<=420);
+ if(mode==='map')map?.resize();else if(viewer){viewer.resize();viewer.scene.requestRender();}
+ });
+}
+window.addEventListener('resize',()=>{syncViewport();if(viewer)applyGraphics()});
+window.visualViewport?.addEventListener('resize',syncViewport);
+window.visualViewport?.addEventListener('scroll',syncViewport);
+window.addEventListener('orientationchange',syncViewport);
+window.addEventListener('pageshow',syncViewport);
+syncViewport();applyGraphics();
 $('landmarkLabels').onclick=()=>{labelsEnabled=!labelsEnabled;toggle('landmarkLabels',labelsEnabled);if(!labelsEnabled){++poiGeneration;poiAbort?.abort()}updateLabels();if(labelsEnabled)schedulePOIs()};
 document.querySelectorAll('[data-lighting]').forEach(b=>b.onclick=()=>{viewLighting=b.dataset.lighting;applyNight()});syncLighting();
 $('openPanel').onclick=()=>showPanel(!$('panel').classList.contains('open'));$('closePanel').onclick=()=>{showPanel(false);$('openPanel').focus({preventScroll:true})};$('perspective').onclick=()=>{tilted=!tilted;toggle('perspective',tilted);if(mode==='map')map?.easeTo({pitch:tilted?62:0,bearing:tilted?-28:0});else if(viewer){viewer.camera.cancelFlight();viewer.camera.setView({orientation:{heading:viewer.camera.heading,pitch:tilted?-.8:-Math.PI/2,roll:0}})}};

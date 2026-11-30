@@ -75,3 +75,39 @@ body{position:fixed;inset:0;isolation:isolate}
  .topbar .identity{gap:8px}.identity strong{font-size:clamp(14px,4vw,19px)}.identity .eyebrow{font-size:9px;letter-spacing:.6px}.emblem{flex-basis:38px;width:38px;height:25px}
 }
 @media(max-height:420px){.topbar{padding-top:env(safe-area-inset-top);padding-bottom:2px}.destination-dock{bottom:calc(24px + env(safe-area-inset-bottom));padding:3px 6px}.dock-heading button{min-height:30px}.destination-dock .quick-links button{min-height:40px}.panel{gap:4px;padding:6px}.panel-header .close{min-height:32px}.panel-tabs button{min-height:34px}.location-pill{font-size:9px;padding:4px 8px}}
+
+/* Single bounded shell, all layout coordinates are local to the visual viewport.
+   Canvas resolution is independent from layout; no fixed children or vw sizing. */
+html,body{margin:0;width:100%;height:100%;min-width:0;overflow:hidden;overscroll-behavior:none;-webkit-text-size-adjust:100%;text-size-adjust:100%}
+body{position:static;inset:auto;isolation:auto}
+#atlasShell{position:absolute;top:0;left:0;width:100%;height:100%;height:100dvh;display:grid;grid-template-columns:minmax(0,1fr) 44px;grid-template-rows:auto minmax(0,1fr) auto;overflow:hidden;isolation:isolate;min-width:0;min-height:0;background:#102631}
+#atlasShell #map,#atlasShell #cesium{position:absolute;inset:0;width:100%;height:100%;min-width:0;min-height:0;max-width:100%;max-height:100%;overflow:hidden}
+#atlasShell .scrim{position:absolute;inset:0}
+#atlasShell .topbar{position:relative;grid-column:1/-1;grid-row:1;align-self:start;top:auto;left:auto;right:auto;width:auto;min-width:0;max-width:100%;padding:8px 12px;gap:8px;z-index:40;pointer-events:none}
+#atlasShell .topbar .right-header{justify-content:flex-end}
+#atlasShell .topbar .identity{min-width:0}
+#atlasShell .identity strong{font-size:17px;letter-spacing:.6px}
+#atlasShell .identity .eyebrow{font-size:9px;letter-spacing:.6px}
+#atlasShell .emblem{flex:0 0 38px;width:38px;height:25px}
+#atlasShell .tools{position:relative;grid-column:2;grid-row:2;align-self:start;justify-self:end;top:auto;right:auto;width:44px;margin:6px 8px 0 0;z-index:20}
+#atlasShell .destination-dock{position:relative;grid-column:1/-1;grid-row:3;align-self:end;justify-self:center;left:auto;right:auto;bottom:auto;transform:none;width:calc(100% - 16px);max-width:900px;min-width:0;margin:0 8px calc(30px + env(safe-area-inset-bottom,0px));padding:6px 8px 8px;z-index:19}
+#atlasShell .dock-heading{min-width:0;gap:4px}
+#atlasShell .dock-heading>span{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#atlasShell .dock-heading button{flex:none;white-space:nowrap;padding:6px;min-height:36px}
+#atlasShell .quick-links{position:static;width:100%;max-width:100%;min-width:0;display:flex;overflow-x:auto;overflow-y:hidden;transform:none;gap:6px}
+#atlasShell .quick-links button{flex:0 0 auto}
+#atlasShell .location-pill{position:absolute;left:8px;bottom:calc(4px + env(safe-area-inset-bottom,0px));max-width:calc(100% - 16px);margin:0}
+#atlasShell .panel{position:relative;grid-column:1/-1;grid-row:2/4;align-self:stretch;justify-self:start;top:auto;bottom:auto;left:auto;right:auto;width:min(350px,calc(100% - 16px));height:auto;max-height:none;min-height:0;min-width:0;margin:4px 8px calc(8px + env(safe-area-inset-bottom,0px));transform:none;overflow:hidden}
+#atlasShell .panel:not(.open){display:none}
+#atlasShell .panel.open{display:flex;visibility:visible}
+#atlasShell .panel-pane{min-height:0;min-width:0;flex:1 1 0;overflow:auto}
+#atlasShell.compact .panel{width:calc(100% - 16px);justify-self:stretch}
+body.panel-open #atlasShell.compact .destination-dock,body.panel-open #atlasShell.compact .tools,body.panel-open #atlasShell.compact .location-pill{visibility:hidden;pointer-events:none}
+#atlasShell .modal-backdrop{position:absolute;inset:0;overflow:auto}
+#atlasShell .modal{max-height:100%;min-height:0;overflow:auto}
+#atlasShell .viewer-alert{position:absolute;top:62px;right:8px;max-width:calc(100% - 16px)}
+#atlasShell.short .topbar{padding:2px 8px}
+#atlasShell.short .destination-dock{margin-bottom:calc(22px + env(safe-area-inset-bottom,0px));padding:3px 6px}
+#atlasShell.short .dock-heading button{min-height:28px}
+#atlasShell.short .quick-links button{min-height:40px}
+#atlasShell .cesium-viewer,#atlasShell .cesium-viewer-cesiumWidgetContainer,#atlasShell .cesium-widget{max-width:100%;max-height:100%;min-width:0;min-height:0}
