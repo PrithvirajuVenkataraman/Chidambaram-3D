@@ -25,7 +25,8 @@ function configureCamera(v){
  const c=v.scene.screenSpaceCameraController,E=Cesium.CameraEventType,K=Cesium.KeyboardEventModifier;
  c.enableInputs=true;c.enableTranslate=true;c.enableRotate=true;c.enableZoom=true;c.enableTilt=true;c.enableLook=true;
  c.rotateEventTypes=E.LEFT_DRAG;
- c.zoomEventTypes=[E.WHEEL,E.PINCH];
+ // Native touch pinch remains enabled; browser wheel gestures are handled separately.
+ c.zoomEventTypes=[E.PINCH];
  c.tiltEventTypes=[E.RIGHT_DRAG,E.MIDDLE_DRAG,E.PINCH,{eventType:E.LEFT_DRAG,modifier:K.CTRL}];
  c.lookEventTypes=[{eventType:E.LEFT_DRAG,modifier:K.SHIFT}];
  c.inertiaSpin=.65;c.inertiaTranslate=.65;c.inertiaZoom=.65;
@@ -34,7 +35,46 @@ function configureCamera(v){
  canvas.style.touchAction='none';
  canvas.addEventListener('contextmenu',e=>e.preventDefault());
  canvas.addEventListener('pointerdown',()=>{v.camera.cancelFlight();c.enableInputs=true;});
- canvas.addEventListener('wheel',()=>{v.camera.cancelFlight();c.enableInputs=true;},{passive:true});
+ // Precision trackpads emit small fractional wheel deltas; Chromium pinch
+ // emits ctrlKey+wheel, which Cesium's unmodified wheel binding can miss.
+ let pendingZoom=0,pendingPan=0,frame=0,safariGesture=false,lastSafariScale=1;
+ const clamp=(n,lo,hi)=>Math.max(lo,Math.min(hi,n));
+ function flushWheel(){
+   frame=0;
+   if(mode!=='photo'||v.isDestroyed()){pendingZoom=0;pendingPan=0;return;}
+   const camera=v.camera;
+   // Use a picked surface distance when available, otherwise altitude.
+   const center=new Cesium.Cartesian2(canvas.clientWidth/2,canvas.clientHeight/2);
+   let distance=Math.max(20,camera.positionCartographic.height);
+   try{if(v.scene.pickPositionSupported){const point=v.scene.pickPosition(center);if(point)distance=Cesium.Cartesian3.distance(camera.positionWC,point);}}catch(_){}
+   distance=clamp(distance,20,20000000);
+   if(pendingPan)camera.moveRight(clamp(pendingPan,-180,180)*distance*.0015);
+   if(pendingZoom){
+     const amount=distance*(1-Math.exp(-clamp(pendingZoom,-180,180)*.0025));
+     if(amount>0)camera.zoomIn(Math.min(amount,Math.max(0,distance-5)));
+     else camera.zoomOut(Math.min(-amount,20000000));
+   }
+   pendingZoom=0;pendingPan=0;v.scene.requestRender();
+ }
+ function enqueue(z,p=0){pendingZoom+=z;pendingPan+=p;if(!frame)frame=requestAnimationFrame(flushWheel);}
+ canvas.addEventListener('wheel',e=>{
+   if(mode!=='photo')return;
+   e.preventDefault();e.stopImmediatePropagation();
+   if(safariGesture)return;
+   v.camera.cancelFlight();c.enableInputs=true;
+   const unit=e.deltaMode===1?16:e.deltaMode===2?canvas.clientHeight:1;
+   const dx=e.deltaX*unit,dy=e.deltaY*unit;
+   // Two-finger vertical scrolling zooms, horizontal scrolling pans.
+   // Ctrl-wheel covers trackpad pinch on Chrome/Edge and manual Ctrl-scroll.
+   if(e.ctrlKey)enqueue(-dy*2);
+   else if(e.shiftKey)enqueue(0,dx||dy);
+   else enqueue(-dy,dx);
+ },{passive:false,capture:true});
+ // Safari desktop can deliver GestureEvents instead of ctrl-wheel.
+ canvas.addEventListener('gesturestart',e=>{if(mode!=='photo')return;e.preventDefault();safariGesture=true;lastSafariScale=1;v.camera.cancelFlight();},{passive:false});
+ canvas.addEventListener('gesturechange',e=>{if(mode!=='photo'||!safariGesture)return;e.preventDefault();const scale=Number(e.scale);if(scale>0&&Number.isFinite(scale)){enqueue(Math.log(scale/lastSafariScale)*400);lastSafariScale=scale;}},{passive:false});
+ canvas.addEventListener('gestureend',e=>{if(!safariGesture)return;e.preventDefault();safariGesture=false;lastSafariScale=1;},{passive:false});
+ window.addEventListener('blur',()=>{safariGesture=false;lastSafariScale=1;});
  v.camera.moveEnd.addEventListener(()=>{if(mode!=='photo')return;const p=v.camera.positionCartographic;if(p)$('locationPill').textContent=Cesium.Math.toDegrees(p.latitude).toFixed(4)+'° N · '+Math.abs(Cesium.Math.toDegrees(p.longitude)).toFixed(4)+'° W';});
 }
 async function photo(provided){if(photoBusy)return;const token=typeof provided==='string'?provided:$('ionToken').value.trim();if(!token){$('modalStatus').textContent='Enter a scoped Cesium ion token.';return}photoBusy=true;$('startCesium').disabled=true;$('modalStatus').textContent='Connecting to photo-textured 3D tiles…';chip('CONNECTING PHOTO 3D');try{await loadCesium();Cesium.Ion.defaultAccessToken=token;if(!viewer){$('cesium').hidden=false;viewer=new Cesium.Viewer('cesium',{globe:false,baseLayer:false,animation:false,timeline:false,geocoder:false,homeButton:false,navigationHelpButton:false,sceneModePicker:false,baseLayerPicker:false,fullscreenButton:false,infoBox:false,selectionIndicator:false,requestRenderMode:false,scene3DOnly:true,shadows:false});configureCamera(viewer);}
