@@ -134,6 +134,60 @@
         cylinder(g,i*3.0,50,0,.5,.75,2.0,m.gold);
         cylinder(g,i*3.0,51.3,0,.2,.4,1.0,m.goldLight);
       }
+      // Photo-derived architectural face for the EAST gateway ONLY.
+      // This is a textured 2.5D facade, not a scanned 3D mesh.
+      // Photograph: BishkekRocks, 2008, CC BY-SA 3.0, Wikimedia Commons.
+      // Other gopurams retain non-photographic schematic geometry.
+      if(region==='east'){
+        const imageUrl='https://commons.wikimedia.org/wiki/Special:Redirect/file/Chidambaram_Nataraja_temple_East_Gopuram.JPG';
+        const picture=new Image();
+        picture.crossOrigin='anonymous';
+        picture.onload=()=>{
+          try{
+            const canvas=document.createElement('canvas');
+            canvas.width=640;canvas.height=896;
+            const ctx=canvas.getContext('2d',{willReadFrequently:true});
+            if(!ctx)return;
+            const iw=picture.naturalWidth,ih=picture.naturalHeight;
+            const cropWidth=Math.min(iw,ih*.76);
+            ctx.drawImage(picture,(iw-cropWidth)/2,0,cropWidth,ih,0,0,640,896);
+            // Mask the surrounding sky and foreground to follow the
+            // approximate stepped silhouette of the gopuram.
+            const data=ctx.getImageData(0,0,640,896);
+            for(let py=0;py<896;py++){
+              const t=py/895,edge=t<.17?.34-t*.42:t<.62?.265-(t-.17)*.48:.04;
+              const border=edge*640;
+              for(let px=0;px<640;px++){
+                const i=(py*640+px)*4;
+                if(px<border||px>640-border || (t>.87&&Math.abs(px-320)<44)){
+                  data.data[i+3]=0;
+                } else if(t<.07 && Math.abs(px-320)>125){
+                  data.data[i+3]=0;
+                }
+              }
+            }
+            ctx.putImageData(data,0,0);
+            const tex=new T.CanvasTexture(canvas);
+            tex.colorSpace=T.SRGBColorSpace;
+            tex.anisotropy=4;
+            const facadeMat=new T.MeshBasicMaterial({
+              map:tex,transparent:true,alphaTest:.12,
+              side:T.DoubleSide,depthWrite:true,polygonOffset:true,
+              polygonOffsetFactor:-1,polygonOffsetUnits:-1
+            });
+            for(const side of [-1,1]){
+              const front=new T.Mesh(new T.PlaneGeometry(34,51),facadeMat);
+              front.position.set(0,25.8,side*10.3);
+              if(side<0)front.rotation.y=Math.PI;
+              g.add(front);
+            }
+            map.triggerRepaint();
+            window.dispatchEvent(new CustomEvent('chidambaram:photo-loaded'));
+          }catch(err){console.warn('Photo facade texture could not be created:',err)}
+        };
+        picture.onerror=()=>console.warn('Optional east-gateway reference photograph unavailable');
+        picture.src=imageUrl;
+      }
       return g;
     }
     // Correct directional identity, approximate positions and dimensions.
