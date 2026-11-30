@@ -2,7 +2,7 @@
 const $=id=>document.getElementById(id);
 const status=s=>{$('status').textContent=s},network=s=>{$('net').textContent=s};
 const fail=s=>{$('failure-text').textContent=s;$('failure').hidden=false;network('Map unavailable')};
-if(!window.maplibregl||!maplibregl.supported()){fail('Could not load the map library or WebGL is unavailable. Check your connection and browser graphics settings, then reload.');return}
+if(!window.maplibregl || typeof maplibregl.Map !== 'function'){fail('The MapLibre library did not load. Check your connection and reload.');return}
 const town=[79.695,11.398],blank=()=>({type:'FeatureCollection',features:[]}),feat=(geometry,properties={})=>({type:'Feature',geometry,properties});
 let map,range=null,places=[],busy=false,night=false,initialized=false;
 try{map=new maplibregl.Map({container:'map',center:town,zoom:11.1,pitch:42,bearing:-18,maxPitch:75,attributionControl:true,antialias:true,style:{version:8,sources:{osm:{type:'raster',tiles:['https://tile.openstreetmap.org/{z}/{x}/{y}.png'],tileSize:256,attribution:'© OpenStreetMap contributors'}},layers:[{id:'base',source:'osm',type:'raster'}]}});network('Loading map tiles')}
