@@ -27,6 +27,45 @@
       earth:material('#b9a78d'),green:material('#567e50'),green2:material('#74864e'),
       trunk:material('#6c5f45')
     };
+    // Procedural, non-photographic weathering and fine stone grain.
+    // Independent of external image servers. This does not establish
+    // architectural accuracy, but avoids the flat cartoon material.
+    function stoneTexture(base,seed=1){
+      const canvas=document.createElement('canvas');
+      canvas.width=256;canvas.height=256;
+      const ctx=canvas.getContext('2d');
+      if(!ctx)return null;
+      ctx.fillStyle=base;ctx.fillRect(0,0,256,256);
+      let state=seed;
+      const rand=()=>{state=(Math.imul(1664525,state)+1013904223)|0;return (state>>>0)/4294967296};
+      for(let i=0;i<14500;i++){
+        const x=rand()*256,y=rand()*256;
+        const light=rand()>.54;
+        ctx.fillStyle=light?'rgba(255,246,215,.085)':'rgba(47,40,29,.065)';
+        ctx.fillRect(x,y,1+rand()*3,1+rand()*2.4);
+      }
+      ctx.strokeStyle='rgba(52,44,32,.115)';ctx.lineWidth=1;
+      for(let row=0;row<8;row++){
+        let y=row*32+4;
+        ctx.beginPath();ctx.moveTo(0,y);ctx.lineTo(256,y);ctx.stroke();
+        for(let col=0;col<4;col++){
+          const x=(col*64)+(row%2?32:0);
+          ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(x,y+32);ctx.stroke();
+        }
+      }
+      const t=new T.CanvasTexture(canvas);t.colorSpace=T.SRGBColorSpace;
+      t.wrapS=T.RepeatWrapping;t.wrapT=T.RepeatWrapping;
+      t.anisotropy=2;
+      return t;
+    }
+    for(const [name,color,seed] of [
+      ['granite','#96958d',5],['stone','#aca497',11],
+      ['sand','#d0b294',17],['ochre','#bda07f',23],
+      ['light','#ddd0b6',29],['terracotta','#a6745e',31]
+    ]){
+      const tex=stoneTexture(color,seed);
+      if(tex){m[name].map=tex;m[name].color.set('#ffffff');m[name].needsUpdate=true}
+    }
     const geometries=new Map();
     const cuboid=(w,h,d)=>{
       const key=w+':'+h+':'+d;
