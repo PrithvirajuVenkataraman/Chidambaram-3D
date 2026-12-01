@@ -500,19 +500,17 @@ const voiceButton=$('voiceNavigate');
 function voiceState(on,title){voiceButton.setAttribute('aria-pressed',String(on));voiceButton.style.color=on?'#ff6262':'';voiceButton.title=title;voiceButton.setAttribute('aria-label',title);}
 function voiceFallback(message){const q=window.prompt(message+' Enter a destination instead:');if(q?.trim())voiceNavigate(q).catch(e=>alert(e.message));}
 if(voiceButton)voiceButton.onclick=()=>{
- const Speech=window.SpeechRecognition||window.webkitSpeechRecognition;
+ const Speech=window.webkitSpeechRecognition||window.SpeechRecognition;
  if(!Speech){voiceFallback('Speech recognition is unavailable in this browser.');return;}
- if(recognition){recognition.stop();return;}
- let r;try{r=new Speech();}catch(e){voiceFallback('Could not initialize speech recognition.');return;}
- recognition=r;r.lang='en-US';r.continuous=false;r.interimResults=false;r.maxAlternatives=3;
- let heard=false,failed='',stopped=false;
- const reset=()=>{if(recognition===r)recognition=null;voiceState(false,'Speak a destination');};
- voiceState(true,'Starting microphone');
- r.onstart=()=>voiceState(true,'Listening for a destination');
- r.onresult=e=>{const result=e.results[e.resultIndex||0];const q=result?.[0]?.transcript?.trim();if(!q||heard)return;heard=true;voiceState(true,'Finding '+q);voiceNavigate(q).catch(err=>voiceFallback('Could not find '+q+': '+err.message));};
- r.onerror=e=>{if(e.error!=='aborted')failed=({'not-allowed':'Microphone permission denied.','service-not-allowed':'Speech service unavailable.','audio-capture':'Microphone unavailable.','network':'Speech service network error.','no-speech':'No speech detected.'})[e.error]||'Speech recognition failed: '+e.error;};
- r.onend=()=>{reset();if(failed&&!heard)voiceFallback(failed);};
- try{r.start();}catch(e){reset();voiceFallback('Could not start microphone.');}
+ if(recognition){try{recognition.stop();}catch(_){recognition=null;voiceState(false,'Speak a destination');}return;}
+ const r=new Speech();recognition=r;r.lang='en-US';r.interimResults=false;r.maxAlternatives=1;
+ let heard=false,failed='',cancelled=false;
+ const reset=()=>{if(recognition===r){recognition=null;voiceState(false,'Speak a destination');}};
+ voiceState(true,'Listening for a destination');
+ r.onresult=e=>{const q=e.results[0][0].transcript;if(!q||heard)return;heard=true;voiceNavigate(q).catch(err=>alert('Destination search failed: '+err.message));};
+ r.onerror=e=>{failed=e.error;reset();if(failed!=='aborted')alert('Voice recognition: '+failed+'. Check microphone permission and try again.');};
+ r.onend=()=>{reset();if(!heard&&!failed&&!cancelled)voiceButton.title='No speech received. Tap to try again.';};
+ try{r.start();}catch(e){reset();alert('Could not start microphone: '+e.message);}
 };
 (async()=>{try{const response=await fetch('/api/cesium-config',{cache:'no-store'});if(!response.ok)return;const data=await response.json();if(typeof data.token==='string'&&data.token.trim()){configuredToken=data.token.trim();await photo(configuredToken);}}catch(e){/* Local static hosting still supports manual entry. */}finally{if(mode!=='photo'&&!map)mapInit();}})();
 })();
