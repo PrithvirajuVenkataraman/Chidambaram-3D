@@ -482,19 +482,32 @@ if($('streetLabels'))$('streetLabels').onclick=()=>{streetEnabled=!streetEnabled
 $('landmarkLabels').onclick=()=>{labelsEnabled=!labelsEnabled;toggle('landmarkLabels',labelsEnabled);if(!labelsEnabled){++poiGeneration;poiAbort?.abort()}updateLabels();if(labelsEnabled)schedulePOIs()};
 document.querySelectorAll('[data-lighting]').forEach(b=>b.onclick=()=>{viewLighting=b.dataset.lighting;applyNight()});$('stargaze').onclick=startStargazing;syncLighting();
 $('openPanel').onclick=()=>showPanel(!$('panel').classList.contains('open'));$('closePanel').onclick=()=>{showPanel(false);$('openPanel').focus({preventScroll:true})};$('perspective').onclick=()=>{tilted=!tilted;toggle('perspective',tilted);if(mode==='map')map?.easeTo({pitch:tilted?62:0,bearing:tilted?-28:0});else if(viewer){viewer.camera.cancelFlight();viewer.camera.setView({orientation:{heading:viewer.camera.heading,pitch:tilted?-.8:-Math.PI/2,roll:0}})}};
-$('photorealMode').onclick=()=>{if(mode!=='photo'){if(configuredToken)photo(configuredToken);else modal(true)}};$('standardMode').onclick=()=>{setAerial(false);standard()};$('aerialMode').onclick=()=>{if(photoBusy)return;standard();setAerial(true)};$('modalClose').onclick=()=>modal(false);$('modalBackdrop').onclick=e=>{if(e.target===$('modalBackdrop'))modal(false)};document.addEventListener('keydown',e=>{if(e.key==='Escape'){if(!$('modalBackdrop').hidden)modal(false);else if($('panel').classList.contains('open')){showPanel(false);$('openPanel').focus({preventScroll:true})}}});$('startCesium').onclick=()=>photo();$('zoomIn').onclick=()=>mode==='photo'?viewer?.camera.zoomIn(250):map?.zoomIn();$('zoomOut').onclick=()=>mode==='photo'?viewer?.camera.zoomOut(250):map?.zoomOut();$('reset').onclick=()=>mode==='photo'?jump(active):map?.easeTo({bearing:0});let recognition=null;
+$('photorealMode').onclick=()=>{if(mode!=='photo'){if(configuredToken)photo(configuredToken);else modal(true)}};$('standardMode').onclick=()=>{setAerial(false);standard()};$('aerialMode').onclick=()=>{if(photoBusy)return;standard();setAerial(true)};$('modalClose').onclick=()=>modal(false);$('modalBackdrop').onclick=e=>{if(e.target===$('modalBackdrop'))modal(false)};document.addEventListener('keydown',e=>{if(e.key==='Escape'){if(!$('modalBackdrop').hidden)modal(false);else if($('panel').classList.contains('open')){showPanel(false);$('openPanel').focus({preventScroll:true})}}});$('startCesium').onclick=()=>photo();$('zoomIn').onclick=()=>mode==='photo'?viewer?.camera.zoomIn(250):map?.zoomIn();$('zoomOut').onclick=()=>mode==='photo'?viewer?.camera.zoomOut(250):map?.zoomOut();$('reset').onclick=()=>mode==='photo'?jump(active):map?.easeTo({bearing:0});let recognition=null,voiceGeneration=0,voiceSearchAbort=null;
 async function voiceNavigate(raw){
+ const generation=++voiceGeneration;voiceSearchAbort?.abort();
  const q=raw.trim().replace(/^(?:please\s+)?(?:go to|take me to|fly to|navigate to|show me|visit)\s+/i,'').replace(/[.!?]+$/,'').trim();
  if(!q)return;
  const norm=x=>x.toLowerCase().replace(/[^a-z0-9]/g,'');
  const found=Object.entries(places).find(([k,v])=>norm(k)===norm(q)||norm(v[0].split(' · ')[0])===norm(q));
  if(found){jump(found[0]);return;}
- const url='https://photon.komoot.io/api/?limit=10&q='+encodeURIComponent(q);
- const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),12000);let r;try{r=await fetch(url,{signal:controller.signal});}finally{clearTimeout(timer);}if(!r.ok)throw Error('Place search unavailable');const data=await r.json();
- const f=data.features?.find(f=>f.properties?.countrycode==='US')||data.features?.[0];if(!f)throw Error('Place not found');
+ const controller=new AbortController();voiceSearchAbort=controller;
+ const timer=setTimeout(()=>controller.abort(),12000);
+ try{
+ const url='https://photon.komoot.io/api/?limit=15&q='+encodeURIComponent(q);
+ const r=await fetch(url,{signal:controller.signal});if(!r.ok)throw Error('Place search unavailable');const data=await r.json();
+ if(generation!==voiceGeneration)return;
+ const features=(data.features||[]).filter(f=>f.properties?.countrycode==='US');
+ const words=q.toLowerCase().replace(/,/g,' ').split(/\s+/).filter(Boolean);
+ const score=f=>{const p=f.properties||{},name=String(p.name||'').toLowerCase(),context=[p.name,p.city,p.county,p.state,p.country].join(' ').toLowerCase();return words.filter(w=>context.includes(w)).length*4+(q.toLowerCase().startsWith(name)?5:0);};
+ const f=features.sort((a,b)=>score(b)-score(a))[0];if(!f)throw Error('US destination not found');
  const [lon,lat]=f.geometry.coordinates;if(!Number.isFinite(lon)||!Number.isFinite(lat))throw Error('Invalid location');
- if(mode==='photo'&&viewer){viewer.camera.cancelFlight();viewer.camera.flyToBoundingSphere(new Cesium.BoundingSphere(Cesium.Cartesian3.fromDegrees(lon,lat),200),{offset:new Cesium.HeadingPitchRange(-.45,-.8,1800),duration:1.4});}
- else map?.flyTo({center:[lon,lat],zoom:15,pitch:tilted?62:0});
+ const p=f.properties||{},extent=p.extent,water=/water|lake|reservoir|bay|sea|ocean/i.test([p.osm_key,p.osm_value,p.type].join(' '));
+ let bounds=null;if(Array.isArray(extent)&&extent.length===4&&extent.every(Number.isFinite)){const [a,b,c,d]=extent;bounds=[Math.min(a,c),Math.min(b,d),Math.max(a,c),Math.max(b,d)];if(bounds[2]-bounds[0]<.0001||bounds[3]-bounds[1]<.0001)bounds=null;}
+ if(mode==='photo'&&viewer){viewer.camera.cancelFlight();
+ if(bounds){viewer.camera.flyTo({destination:Cesium.Rectangle.fromDegrees(...bounds),duration:1.4});}
+ else{viewer.camera.flyToBoundingSphere(new Cesium.BoundingSphere(Cesium.Cartesian3.fromDegrees(lon,lat),water?5000:200),{offset:new Cesium.HeadingPitchRange(-.45,water?-.65:-.8,water?18000:1800),duration:1.4});}}
+ else if(map){map.stop();if(bounds)map.fitBounds([[bounds[0],bounds[1]],[bounds[2],bounds[3]]],{padding:50,pitch:0});else map.flyTo({center:[lon,lat],zoom:water?10:15,pitch:tilted?62:0});}
+ }catch(e){if(generation!==voiceGeneration)return;throw e;}finally{clearTimeout(timer);}
 }
 const voiceButton=$('voiceNavigate');
 function voiceState(on,title){voiceButton.setAttribute('aria-pressed',String(on));voiceButton.style.color=on?'#ff6262':'';voiceButton.title=title;voiceButton.setAttribute('aria-label',title);}
@@ -502,14 +515,14 @@ function voiceFallback(message){const q=window.prompt(message+' Enter a destinat
 if(voiceButton)voiceButton.onclick=()=>{
  const Speech=window.webkitSpeechRecognition||window.SpeechRecognition;
  if(!Speech){voiceFallback('Speech recognition is unavailable in this browser.');return;}
- if(recognition){try{recognition.stop();}catch(_){recognition=null;voiceState(false,'Speak a destination');}return;}
+ if(recognition){const previous=recognition;recognition=null;try{previous.abort();}catch(_){}voiceState(false,'Speak a destination');}
  const r=new Speech();recognition=r;r.lang='en-US';r.interimResults=false;r.maxAlternatives=1;
  let heard=false,failed='',cancelled=false;
  const reset=()=>{if(recognition===r){recognition=null;voiceState(false,'Speak a destination');}};
  voiceState(true,'Listening for a destination');
- r.onresult=e=>{const q=e.results[0][0].transcript;if(!q||heard)return;heard=true;voiceNavigate(q).catch(err=>alert('Destination search failed: '+err.message));};
- r.onerror=e=>{failed=e.error;reset();if(failed!=='aborted')alert('Voice recognition: '+failed+'. Check microphone permission and try again.');};
- r.onend=()=>{reset();if(!heard&&!failed&&!cancelled)voiceButton.title='No speech received. Tap to try again.';};
+ r.onresult=e=>{if(recognition!==r)return;const q=e.results[0][0].transcript;if(!q||heard)return;heard=true;reset();try{r.stop();}catch(_){}voiceNavigate(q).catch(err=>alert('Destination search failed: '+err.message));};
+ r.onerror=e=>{if(recognition!==r)return;failed=e.error;reset();if(failed!=='aborted')alert('Voice recognition: '+failed+'. Check microphone permission and try again.');};
+ r.onend=()=>{if(recognition!==r)return;reset();if(!heard&&!failed&&!cancelled)voiceButton.title='No speech received. Tap to try again.';};
  try{r.start();}catch(e){reset();alert('Could not start microphone: '+e.message);}
 };
 (async()=>{try{const response=await fetch('/api/cesium-config',{cache:'no-store'});if(!response.ok)return;const data=await response.json();if(typeof data.token==='string'&&data.token.trim()){configuredToken=data.token.trim();await photo(configuredToken);}}catch(e){/* Local static hosting still supports manual entry. */}finally{if(mode!=='photo'&&!map)mapInit();}})();
