@@ -213,7 +213,7 @@ const trafficTruckModel=trafficAssetRoot+'CesiumMilkTruck/glTF-Binary/CesiumMilk
 let trafficViewer=null,trafficSource=null,trafficAbort=null,trafficKey='',trafficEpoch=0,trafficCars=[],trafficLast=0,trafficCheck=0;
 let trafficCenter=null,trafficPending=false,trafficGraph=new Map(),trafficAudioTick=0;
 function clearTraffic(){trafficCenter=null;trafficPending=false;trafficGraph.clear();silenceTraffic();trafficEpoch++;trafficAbort?.abort();trafficAbort=null;trafficKey='';trafficCars=[];if(trafficSource)trafficSource.entities.removeAll();}
-function trafficArea(v){if(mode!=='photo'||photoWarming||photoBusy||nightEnabled||document.hidden||v.camera.positionCartographic.height>900)return null;const p=viewCenter();return p&&Number.isFinite(p.lon)&&Number.isFinite(p.lat)?p:null;}
+function trafficArea(v){if(mode!=='photo'||photoWarming||photoBusy||nightEnabled||document.hidden||v.camera.positionCartographic.height>1800)return null;const p=viewCenter();return p&&Number.isFinite(p.lon)&&Number.isFinite(p.lat)?p:null;}
 async function loadTraffic(v,p,key){
  trafficPending=true;const epoch=++trafficEpoch;trafficAbort?.abort();const ctrl=new AbortController();trafficAbort=ctrl;trafficKey=key;
  const timer=setTimeout(()=>ctrl.abort(),12000);
@@ -234,15 +234,15 @@ async function loadTraffic(v,p,key){
  const cos=Math.cos(p.lat*Math.PI/180),dist=(a,b)=>Math.hypot((a[0]-b[0])*111320*cos,(a[1]-b[1])*111320);
  const candidates=[];for(const {line,pr} of roads){let length=0;const cumulative=[0];for(let i=1;i<line.length;i++){length+=dist(line[i-1],line[i]);cumulative.push(length);}if(length<15)continue;const near=Math.min(...line.map(a=>dist(a,[p.lon,p.lat])));if(near<650)candidates.push({line,pr,length,cumulative,near});}
  candidates.sort((a,b)=>a.near-b.near);trafficCenter=p;trafficGraph=new Map();const nodeKey=a=>Math.round(a[0]*100000)+':'+Math.round(a[1]*100000);for(const road of candidates){for(const reverse of [false,true]){if(reverse&&Number(road.pr.oneway)===1||!reverse&&Number(road.pr.oneway)===-1)continue;const line=reverse?[...road.line].reverse():road.line,cumulative=reverse?road.cumulative.map((_,i)=>road.length-road.cumulative[road.cumulative.length-1-i]):road.cumulative;const edge={...road,line,cumulative};const k=nodeKey(line[0]);if(!trafficGraph.has(k))trafficGraph.set(k,[]);trafficGraph.get(k).push(edge);}}for(const car of [...trafficCars]){if(car.lon!==undefined&&dist([car.lon,car.lat],[p.lon,p.lat])>850){removeTrafficVoice(car);trafficSource.entities.remove(car.entity);trafficCars.splice(trafficCars.indexOf(car),1);}}
- const limit=matchMedia('(pointer:coarse)').matches?6:12;
- for(const road of candidates){if(epoch!==trafficEpoch||ctrl.signal.aborted||!sceneStageReady||sceneMoving)break;if(trafficCars.length>=limit)break;if(trafficCars.some(c=>c.road.line===road.line||dist(c.road.line[0],road.line[0])<12))continue;if(Number(road.pr.oneway)===-1)continue;
+ const limit=sceneFPS<18?2:matchMedia('(pointer:coarse)').matches?6:12;
+ for(const road of candidates){if(epoch!==trafficEpoch||ctrl.signal.aborted||sceneMoving)break;if(trafficCars.length>=limit)break;if(trafficCars.some(c=>c.road.line===road.line||dist(c.road.line[0],road.line[0])<12))continue;if(Number(road.pr.oneway)===-1)continue;
  const truck=trafficCars.length%5===0,car={road,d:road.length*(.15+Math.random()*.7),speed:/motorway|trunk/.test(road.pr.class)?23:9+Math.random()*5,truck,position:new Cesium.Cartesian3(),orientation:new Cesium.Quaternion(),height:null};
  const color=Cesium.Color.fromCssColorString(['#e4e7eb','#34495e','#b52332','#d6a62d','#272b30'][trafficCars.length%5]);
  const position=new Cesium.CallbackProperty(()=>car.position,false),orientation=new Cesium.CallbackProperty(()=>car.orientation,false);
  car.entity=trafficSource.entities.add({show:false,position,orientation,model:{uri:truck?trafficTruckModel:trafficCarModel,scale:1,minimumPixelSize:0,maximumScale:1,runAnimations:false,shadows:Cesium.ShadowMode.DISABLED}});
  trafficCars.push(car);await new Promise(resolve=>setTimeout(resolve,300));
  }
- }catch(e){if(epoch===trafficEpoch)trafficKey='';}finally{clearTimeout(timer);if(epoch===trafficEpoch)trafficPending=false;}
+ }catch(e){console.warn('Traffic loading failed',e);if(epoch===trafficEpoch)trafficKey='';}finally{clearTimeout(timer);if(epoch===trafficEpoch)trafficPending=false;}
 }
 
 let trafficAudio=null,trafficMaster=null,trafficNoise=null,trafficVoices=new Map(),trafficMuted=false;
@@ -251,10 +251,10 @@ function unlockTrafficAudio(){
  try{
  if(!trafficAudio){const AC=window.AudioContext||window.webkitAudioContext;if(!AC)return;trafficAudio=new AC();trafficMaster=trafficAudio.createGain();trafficMaster.gain.value=.75;const limiter=trafficAudio.createDynamicsCompressor();trafficMaster.connect(limiter);limiter.connect(trafficAudio.destination);
  trafficNoise=trafficAudio.createBuffer(1,trafficAudio.sampleRate*2,trafficAudio.sampleRate);const data=trafficNoise.getChannelData(0);let last=0;for(let i=0;i<data.length;i++){last=.86*last+.14*(Math.random()*2-1);data[i]=last;}}
- if(trafficAudio.state!=='running')trafficAudio.resume().catch(()=>{});
+ if(trafficAudio.state!=='running'){trafficAudio.resume().catch(e=>console.warn('Audio resume blocked',e));const unlock=trafficAudio.createBufferSource();unlock.buffer=trafficAudio.createBuffer(1,1,trafficAudio.sampleRate);unlock.connect(trafficAudio.destination);unlock.start();unlock.onended=()=>unlock.disconnect();}
  }catch(e){console.warn('Traffic audio unavailable',e);}
 }
-document.addEventListener('pointerup',unlockTrafficAudio,{passive:true});document.addEventListener('touchend',unlockTrafficAudio,{passive:true});document.addEventListener('click',unlockTrafficAudio);
+document.addEventListener('pointerdown',unlockTrafficAudio,{passive:true,capture:true});document.addEventListener('pointerup',unlockTrafficAudio,{passive:true,capture:true});document.addEventListener('touchend',unlockTrafficAudio,{passive:true,capture:true});document.addEventListener('click',unlockTrafficAudio);
 document.addEventListener('keydown',unlockTrafficAudio);
 function removeTrafficVoice(car){const voice=trafficVoices.get(car);if(!voice)return;for(const n of voice.sources){try{n.stop();}catch(_){}n.disconnect();}for(const n of voice.nodes)n.disconnect();trafficVoices.delete(car);}
 function silenceTraffic(){for(const car of trafficVoices.keys())removeTrafficVoice(car);}
@@ -288,9 +288,9 @@ function updateTrafficAudio(v){
 function wireTraffic(v){
  if(trafficViewer===v)return;trafficViewer=v;trafficSource=new Cesium.CustomDataSource('Simulated traffic');v.dataSources.add(trafficSource);
  v.scene.preRender.addEventListener(()=>{
- const now=performance.now();const dt=Math.min(.1,(now-trafficLast)/1000);trafficLast=now;sceneFrames++;if(now-sceneFrameStart>=2000){sceneFPS=sceneFrames*1000/Math.max(1,now-sceneFrameStart);sceneFrames=0;sceneFrameStart=now;}if(mode!=='photo'||photoWarming||photoBusy||nightEnabled||document.hidden){if(trafficKey||trafficCars.length)clearTraffic();return;}if(sceneMoving||!sceneStageReady||sceneRoadDrawing||now-sceneStableSince<1800||sceneFPS<18){silenceTraffic();return;}
+ const now=performance.now();const dt=Math.min(.1,(now-trafficLast)/1000);trafficLast=now;sceneFrames++;if(now-sceneFrameStart>=2000){sceneFPS=sceneFrames*1000/Math.max(1,now-sceneFrameStart);sceneFrames=0;sceneFrameStart=now;}if(mode!=='photo'||photoWarming||photoBusy||nightEnabled||document.hidden){if(trafficKey||trafficCars.length)clearTraffic();return;}if(sceneMoving){silenceTraffic();return;}if(!sceneStableSince)sceneStableSince=now;const stageElapsed=now-sceneStableSince;const canStartTraffic=(sceneStageReady&&stageElapsed>=1800)||stageElapsed>=10000;
  const p=trafficArea(v);if(!p){if(trafficKey||trafficCars.length)clearTraffic();return;}
- if(now-trafficCheck>2500&&sceneFPS>=24&&(!tiles||tiles.tilesLoaded)){trafficCheck=now;const key=Math.round(p.lon*250)+':'+Math.round(p.lat*250);if(!trafficPending&&(!trafficCenter||Math.hypot((p.lon-trafficCenter.lon)*111320*Math.cos(p.lat*Math.PI/180),(p.lat-trafficCenter.lat)*111320)>450))loadTraffic(v,p,key);}
+ if(canStartTraffic&&now-trafficCheck>2500){trafficCheck=now;const key=Math.round(p.lon*250)+':'+Math.round(p.lat*250);if(!trafficPending&&(!trafficCars.length||!trafficCenter||Math.hypot((p.lon-trafficCenter.lon)*111320*Math.cos(p.lat*Math.PI/180),(p.lat-trafficCenter.lat)*111320)>450))loadTraffic(v,p,key);}
  for(const car of trafficCars){let r=car.road;car.d+=car.speed*dt;if(car.d>=r.length){const end=r.line[r.line.length-1],key=Math.round(end[0]*100000)+':'+Math.round(end[1]*100000),options=(trafficGraph.get(key)||[]).filter(e=>e.line.length>1&&Math.hypot(e.line[1][0]-r.line[r.line.length-2][0],e.line[1][1]-r.line[r.line.length-2][1])>0.000015);if(options.length){car.d=Math.min(car.d-r.length,options[0].length);r=car.road=options[Math.floor(Math.random()*options.length)];car.d=Math.min(car.d,r.length);}else{car.d=r.length;}}let i=1;while(i<r.cumulative.length-1&&r.cumulative[i]<car.d)i++;const a=r.line[i-1],b=r.line[i],t=(car.d-r.cumulative[i-1])/Math.max(.01,r.cumulative[i]-r.cumulative[i-1]);const lon=a[0]+(b[0]-a[0])*t,lat=a[1]+(b[1]-a[1])*t;
  car.lon=lon;car.lat=lat;if(now-(car.sampleTime||0)>500){car.sampleTime=now;try{const h=v.scene.sampleHeight(Cesium.Cartographic.fromDegrees(lon,lat));if(Number.isFinite(h)){if(car.height===null)car.height=h;if(Math.abs(h-car.height)<5)car.targetHeight=h;car.heightValid=true;}}catch(_){}}
  if(car.height===null||!car.heightValid){car.entity.show=false;continue;}
@@ -298,7 +298,7 @@ function wireTraffic(v){
  const heading=Math.atan2((b[0]-a[0])*Math.cos(lat*Math.PI/180),b[1]-a[1]);
  if(car.heading===undefined)car.heading=heading;car.heading+=Math.atan2(Math.sin(heading-car.heading),Math.cos(heading-car.heading))*Math.min(1,dt*5);Cesium.Transforms.headingPitchRollQuaternion(car.position,new Cesium.HeadingPitchRoll(car.heading-Math.PI/2,0,0),undefined,undefined,car.orientation);car.entity.show=true;
  }
- if(now-trafficAudioTick>100&&sceneFPS>=24&&now-sceneStableSince>3500){trafficAudioTick=now;updateTrafficAudio(v);}
+ if(now-trafficAudioTick>150&&canStartTraffic){trafficAudioTick=now;updateTrafficAudio(v);}
  });
 }
 
@@ -306,7 +306,7 @@ let sceneStageEpoch=0,sceneStageReady=false,sceneRoadDrawing=false,sceneMoving=f
 function schedulePOIs(){
  if(photoWarming||photoBusy)return;
  if(mode!=='photo'){scheduleRoads();clearTimeout(poiTimer);poiTimer=setTimeout(()=>{updateLabels();loadPOIs()},700);return;}
- const epoch=++sceneStageEpoch;sceneStageReady=false;sceneStableSince=0;clearTimeout(roadTimer);clearTimeout(poiTimer);roadAbort?.abort();poiAbort?.abort();trafficAbort?.abort();
+ const epoch=++sceneStageEpoch;sceneStageReady=false;sceneStableSince=performance.now();clearTimeout(roadTimer);clearTimeout(poiTimer);roadAbort?.abort();poiAbort?.abort();trafficAbort?.abort();
  roadTimer=setTimeout(async()=>{try{await loadRoads();}catch(e){console.warn('Road stage',e);}
  if(epoch!==sceneStageEpoch||mode!=='photo')return;
  const wait=()=>{if(epoch!==sceneStageEpoch||mode!=='photo')return;if(sceneRoadDrawing){poiTimer=setTimeout(wait,200);return;}poiTimer=setTimeout(async()=>{if(epoch!==sceneStageEpoch)return;try{updateLabels();await loadPOIs();}catch(e){console.warn('Landmark stage',e);}if(epoch===sceneStageEpoch){sceneStageReady=true;sceneStableSince=performance.now();}},350);};wait();
