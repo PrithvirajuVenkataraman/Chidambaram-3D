@@ -203,7 +203,8 @@ async function loadRoads(){
 }
 
 function goPOI(p){if(p.key&&places[p.key]){jump(p.key);return}if(mode==='photo'&&viewer){viewer.camera.cancelFlight();viewer.camera.flyToBoundingSphere(new Cesium.BoundingSphere(Cesium.Cartesian3.fromDegrees(p.lon,p.lat),100),{offset:new Cesium.HeadingPitchRange(-.4,-.8,650),duration:1.2})}else if(map)map.flyTo({center:[p.lon,p.lat],zoom:17,pitch:tilted?62:0})}
-function schedulePOIs(){scheduleRoads();clearTimeout(poiTimer);poiTimer=setTimeout(()=>{updateLabels();loadPOIs()},700)}
+let photoWarming=false;
+function schedulePOIs(){if(photoWarming||photoBusy)return;scheduleRoads();clearTimeout(poiTimer);poiTimer=setTimeout(()=>{updateLabels();loadPOIs()},700)}
 async function loadPOIs(){
  if(!labelsEnabled||nightEnabled)return;const center=viewCenter();if(!center||!center.range)return;
  const {lon,lat,range}=center;if(!Number.isFinite(lon)||!Number.isFinite(lat)||Math.abs(lat)>85)return;
@@ -329,7 +330,7 @@ function startQualityMonitor(v){
  let frames=0,start=performance.now(),seenEpoch=qualityEpoch,slow=0,fast=0,lastChange=performance.now();
  v.scene.postRender.addEventListener(()=>{
  const now=performance.now();
- if(mode!=='photo'||nightEnabled||document.hidden||qualityChoice!=='auto'||seenEpoch!==qualityEpoch){frames=0;start=now;slow=0;fast=0;seenEpoch=qualityEpoch;return}
+ if(photoWarming||mode!=='photo'||nightEnabled||document.hidden||qualityChoice!=='auto'||seenEpoch!==qualityEpoch){frames=0;start=now;slow=0;fast=0;seenEpoch=qualityEpoch;return}
  frames++;if(now-start<4000)return;const fps=frames*1000/(now-start);frames=0;start=now;
  if(now-lastChange<12000)return;
  slow=fps<23?slow+1:0;fast=fps>48?fast+1:0;
@@ -445,9 +446,9 @@ function setAerial(enabled){
  if(map?.getLayer('usgs-aerial-layer'))map.setLayoutProperty('usgs-aerial-layer','visibility',aerialEnabled?'visible':'none');
  if(mode==='map'&&aerialEnabled){$('dataNotice').textContent='USGS aerial imagery with mapped buildings and road labels. Capture dates vary.';chip('AERIAL MAP');}
 }
-async function photo(provided){if(photoBusy)return;const token=typeof provided==='string'?provided:$('ionToken').value.trim();if(!token){$('modalStatus').textContent='Enter a scoped Cesium ion token.';return}photoBusy=true;$('startCesium').disabled=true;$('modalStatus').textContent='Connecting to photo-textured 3D tiles…';chip('CONNECTING PHOTO 3D');try{await loadCesium();Cesium.Ion.defaultAccessToken=token;if(!viewer){$('cesium').hidden=false;viewer=new Cesium.Viewer('cesium',{globe:new Cesium.Globe(Cesium.Ellipsoid.WGS84),baseLayer:false,animation:false,timeline:false,geocoder:false,homeButton:false,navigationHelpButton:false,sceneModePicker:false,baseLayerPicker:false,fullscreenButton:false,infoBox:false,selectionIndicator:false,requestRenderMode:false,scene3DOnly:true,shadows:false});viewer.scene.globe.show=false;configureCamera(viewer);wirePhotoLabels(viewer);startQualityMonitor(viewer);applyGraphics();}
-if(tiles){viewer.scene.primitives.remove(tiles);tiles=null}tiles=await Cesium.createGooglePhotorealistic3DTileset({maximumScreenSpaceError:currentGraphics().sse,cacheBytes:currentGraphics().cache*1048576,maximumCacheOverflowBytes:currentGraphics().overflow*1048576});viewer.scene.primitives.add(tiles);applyGraphics();$('map').hidden=true;$('cesium').hidden=false;mode='photo';$('aerialMode').classList.remove('selected');$('standardMode').classList.remove('selected');$('photorealMode').classList.add('selected');$('dataNotice').textContent='';chip('PHOTO 3D ACTIVE');status('Streaming photorealistic tiles.');$('ionToken').value='';modal(false);viewer.useDefaultRenderLoop=true;viewer.resize();jump(active);applyNight();schedulePOIs()}catch(e){$('cesium').hidden=true;$('map').hidden=false;$('modalStatus').textContent='Photorealistic mode unavailable: '+e.message;chip('PHOTO 3D UNAVAILABLE');status('Photorealistic mode could not start. Standard map remains available.');modal(true);$('modalStatus').textContent='Photorealistic mode unavailable. Check token permissions, allowed URLs and quota.';}finally{photoBusy=false;$('startCesium').disabled=false}}
-function standard(){if(photoBusy)return;aerialEnabled=false;$('aerialMode').classList.remove('selected');if(map?.getLayer('usgs-aerial-layer'))map.setLayoutProperty('usgs-aerial-layer','visibility','visible');if(viewLighting!=='day'){viewLighting='day';applyNight();}if(viewer){viewer.camera.cancelFlight();viewer.useDefaultRenderLoop=false;}mode='map';$('map').hidden=false;$('cesium').hidden=true;$('standardMode').classList.remove('selected');$('photorealMode').classList.remove('selected');$('dataNotice').textContent='Mapped 3D footprints. Heights may be estimated.';chip(ready?'3D MAP READY':'STARTING MAP');map?.resize();jump(active);applyNight();schedulePOIs()}
+async function photo(provided){if(photoBusy)return;const token=typeof provided==='string'?provided:$('ionToken').value.trim();if(!token){$('modalStatus').textContent='Enter a scoped Cesium ion token.';return}photoBusy=true;photoWarming=true;clearTimeout(roadTimer);clearTimeout(poiTimer);roadAbort?.abort();poiAbort?.abort();$('startCesium').disabled=true;$('modalStatus').textContent='Connecting to photo-textured 3D tiles…';chip('CONNECTING PHOTO 3D');try{await loadCesium();Cesium.Ion.defaultAccessToken=token;if(!viewer){$('cesium').hidden=false;viewer=new Cesium.Viewer('cesium',{globe:new Cesium.Globe(Cesium.Ellipsoid.WGS84),baseLayer:false,animation:false,timeline:false,geocoder:false,homeButton:false,navigationHelpButton:false,sceneModePicker:false,baseLayerPicker:false,fullscreenButton:false,infoBox:false,selectionIndicator:false,requestRenderMode:false,scene3DOnly:true,shadows:false});viewer.scene.globe.show=false;configureCamera(viewer);wirePhotoLabels(viewer);startQualityMonitor(viewer);applyGraphics();}
+if(tiles){viewer.scene.primitives.remove(tiles);tiles=null}tiles=await Cesium.createGooglePhotorealistic3DTileset({maximumScreenSpaceError:Math.max(24,currentGraphics().sse),cacheBytes:currentGraphics().cache*1048576,maximumCacheOverflowBytes:currentGraphics().overflow*1048576});viewer.scene.primitives.add(tiles);applyGraphics();tiles.maximumScreenSpaceError=Math.max(24,currentGraphics().sse);$('map').hidden=true;$('cesium').hidden=false;mode='photo';$('aerialMode').classList.remove('selected');$('standardMode').classList.remove('selected');$('photorealMode').classList.add('selected');$('dataNotice').textContent='';chip('PHOTO 3D ACTIVE');status('Streaming photorealistic tiles.');$('ionToken').value='';modal(false);viewer.useDefaultRenderLoop=true;viewer.resize();jump(active);applyNight();const startupTiles=tiles;let finished=false;let removeReady;const finish=()=>{if(finished)return;finished=true;removeReady?.();if(tiles!==startupTiles)return;photoWarming=false;if(mode==='photo'){applyGraphics();schedulePOIs();}};removeReady=startupTiles.initialTilesLoaded.addEventListener(()=>setTimeout(finish,350));setTimeout(finish,4500);}catch(e){photoWarming=false;mode='map';if(viewer)viewer.useDefaultRenderLoop=false;$('cesium').hidden=true;$('map').hidden=false;$('modalStatus').textContent='Photorealistic mode unavailable: '+e.message;chip('PHOTO 3D UNAVAILABLE');status('Photorealistic mode could not start. Standard map remains available.');modal(true);$('modalStatus').textContent='Photorealistic mode unavailable. Check token permissions, allowed URLs and quota.';}finally{photoBusy=false;$('startCesium').disabled=false}}
+function standard(){if(photoBusy)return;photoWarming=false;if(!map)mapInit();aerialEnabled=false;$('aerialMode').classList.remove('selected');if(map?.getLayer('usgs-aerial-layer'))map.setLayoutProperty('usgs-aerial-layer','visibility','visible');if(viewLighting!=='day'){viewLighting='day';applyNight();}if(viewer){viewer.camera.cancelFlight();viewer.useDefaultRenderLoop=false;}mode='map';$('map').hidden=false;$('cesium').hidden=true;$('standardMode').classList.remove('selected');$('photorealMode').classList.remove('selected');$('dataNotice').textContent='Mapped 3D footprints. Heights may be estimated.';chip(ready?'3D MAP READY':'STARTING MAP');map?.resize();jump(active);applyNight();schedulePOIs()}
 function buildCatalog(){const root=$('destinations');const state=$('regionFilter').value;root.replaceChildren();const groups={'California':['downtown','longbeach','santamonica','irvine','county','sf','goldengate','sd','sddown','sdcoast','sdbay','california'],...destinationGroups};for(const [group,keys] of Object.entries(groups)){if(state!=='all'&&state!==group)continue;const section=document.createElement('details');section.className='region-group';section.open=state!=='all'||group==='California';const title=document.createElement('summary');title.textContent=group+' · '+keys.length;section.append(title);for(const key of keys){const b=document.createElement('button');b.className='destination'+(key===active?' active':'');b.dataset.place=key;b.textContent=places[key][0];b.onclick=()=>jump(key);section.append(b)}root.append(section)}}
 $('regionFilter').onchange=buildCatalog;buildCatalog();
 document.querySelectorAll('[data-place]').forEach(el=>el.onclick=()=>jump(el.dataset.place));$('search').oninput=()=>{const q=$('search').value.toLowerCase().trim(),r=$('searchResults');r.replaceChildren();r.hidden=!q;if(!q)return;for(const [k,p] of Object.entries(places).filter(([,v])=>v[0].toLowerCase().includes(q))){const b=document.createElement('button');b.textContent=p[0];b.onclick=()=>{jump(k);r.hidden=true;$('search').value=p[0]};r.append(b)}if(!r.children.length)r.textContent='No featured destination matches.'};
@@ -488,25 +489,30 @@ async function voiceNavigate(raw){
  const norm=x=>x.toLowerCase().replace(/[^a-z0-9]/g,'');
  const found=Object.entries(places).find(([k,v])=>norm(k)===norm(q)||norm(v[0].split(' · ')[0])===norm(q));
  if(found){jump(found[0]);return;}
- const url='https://photon.komoot.io/api/?limit=5&q='+encodeURIComponent(q);
- const r=await fetch(url);if(!r.ok)throw Error('Place search unavailable');const data=await r.json();
+ const url='https://photon.komoot.io/api/?limit=10&q='+encodeURIComponent(q);
+ const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),12000);let r;try{r=await fetch(url,{signal:controller.signal});}finally{clearTimeout(timer);}if(!r.ok)throw Error('Place search unavailable');const data=await r.json();
  const f=data.features?.find(f=>f.properties?.countrycode==='US')||data.features?.[0];if(!f)throw Error('Place not found');
  const [lon,lat]=f.geometry.coordinates;if(!Number.isFinite(lon)||!Number.isFinite(lat))throw Error('Invalid location');
  if(mode==='photo'&&viewer){viewer.camera.cancelFlight();viewer.camera.flyToBoundingSphere(new Cesium.BoundingSphere(Cesium.Cartesian3.fromDegrees(lon,lat),200),{offset:new Cesium.HeadingPitchRange(-.45,-.8,1800),duration:1.4});}
  else map?.flyTo({center:[lon,lat],zoom:15,pitch:tilted?62:0});
 }
 const voiceButton=$('voiceNavigate');
+function voiceState(on,title){voiceButton.setAttribute('aria-pressed',String(on));voiceButton.style.color=on?'#ff6262':'';voiceButton.title=title;voiceButton.setAttribute('aria-label',title);}
+function voiceFallback(message){const q=window.prompt(message+' Enter a destination instead:');if(q?.trim())voiceNavigate(q).catch(e=>alert(e.message));}
 if(voiceButton)voiceButton.onclick=()=>{
  const Speech=window.SpeechRecognition||window.webkitSpeechRecognition;
- if(!Speech){const q=window.prompt('Voice recognition is unavailable. Enter a place name:');if(q)voiceNavigate(q).catch(e=>alert(e.message));return;}
+ if(!Speech){voiceFallback('Speech recognition is unavailable in this browser.');return;}
  if(recognition){recognition.stop();return;}
- const r=new Speech();recognition=r;r.lang='en-US';r.interimResults=false;r.maxAlternatives=1;
- voiceButton.setAttribute('aria-pressed','true');voiceButton.style.color='#ff6262';
- r.onresult=e=>{const q=e.results[0][0].transcript;voiceNavigate(q).catch(err=>alert(err.message));};
- r.onerror=e=>{if(e.error!=='aborted')voiceButton.title='Voice error: '+e.error;};
- r.onend=()=>{recognition=null;voiceButton.setAttribute('aria-pressed','false');voiceButton.style.color='';};
- try{r.start()}catch(e){recognition=null;voiceButton.setAttribute('aria-pressed','false');voiceButton.style.color='';}
+ let r;try{r=new Speech();}catch(e){voiceFallback('Could not initialize speech recognition.');return;}
+ recognition=r;r.lang='en-US';r.continuous=false;r.interimResults=false;r.maxAlternatives=3;
+ let heard=false,failed='',stopped=false;
+ const reset=()=>{if(recognition===r)recognition=null;voiceState(false,'Speak a destination');};
+ voiceState(true,'Starting microphone');
+ r.onstart=()=>voiceState(true,'Listening for a destination');
+ r.onresult=e=>{const result=e.results[e.resultIndex||0];const q=result?.[0]?.transcript?.trim();if(!q||heard)return;heard=true;voiceState(true,'Finding '+q);voiceNavigate(q).catch(err=>voiceFallback('Could not find '+q+': '+err.message));};
+ r.onerror=e=>{if(e.error!=='aborted')failed=({'not-allowed':'Microphone permission denied.','service-not-allowed':'Speech service unavailable.','audio-capture':'Microphone unavailable.','network':'Speech service network error.','no-speech':'No speech detected.'})[e.error]||'Speech recognition failed: '+e.error;};
+ r.onend=()=>{reset();if(failed&&!heard)voiceFallback(failed);};
+ try{r.start();}catch(e){reset();voiceFallback('Could not start microphone.');}
 };
-mapInit();
-(async()=>{try{const response=await fetch('/api/cesium-config',{cache:'no-store'});if(!response.ok)return;const data=await response.json();if(typeof data.token==='string'&&data.token.trim()){configuredToken=data.token.trim();await photo(configuredToken);}}catch(e){/* Local static hosting still supports manual entry. */}})();
+(async()=>{try{const response=await fetch('/api/cesium-config',{cache:'no-store'});if(!response.ok)return;const data=await response.json();if(typeof data.token==='string'&&data.token.trim()){configuredToken=data.token.trim();await photo(configuredToken);}}catch(e){/* Local static hosting still supports manual entry. */}finally{if(mode!=='photo'&&!map)mapInit();}})();
 })();
