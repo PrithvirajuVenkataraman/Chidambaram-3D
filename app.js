@@ -39,8 +39,14 @@ function updateLabels(){
  viewer.scene.requestRender();
 }
 function viewCenter(){
- if(mode==='map'&&map){const c=map.getCenter();return {lon:c.lng,lat:c.lat,range:map.getZoom()>=13?1200:0}}
- if(mode==='photo'&&viewer){const v=viewer,canvas=v.scene.canvas;let p;try{p=v.scene.pickPositionSupported?v.scene.pickPosition(new Cesium.Cartesian2(canvas.clientWidth/2,canvas.clientHeight/2)):undefined}catch(_){}const cart=p?Cesium.Cartographic.fromCartesian(p):v.camera.positionCartographic;return {lon:Cesium.Math.toDegrees(cart.longitude),lat:Cesium.Math.toDegrees(cart.latitude),range:v.camera.positionCartographic.height<18000?1800:0}}
+ if(mode==='map'&&map){const c=map.getCenter();return {lon:c.lng,lat:c.lat,range:map.getZoom()>=10?15000:0}}
+ if(mode==='photo'&&viewer){
+  const v=viewer,canvas=v.scene.canvas,screen=new Cesium.Cartesian2(canvas.clientWidth/2,canvas.clientHeight/2);let cart=null;
+  try{const ray=v.camera.getPickRay(screen);const point=ray&&v.scene.globe.pick(ray,v.scene);if(point)cart=Cesium.Cartographic.fromCartesian(point)}catch(_){}
+  if(!cart){try{const point=v.camera.pickEllipsoid(screen,v.scene.globe.ellipsoid);if(point)cart=Cesium.Cartographic.fromCartesian(point)}catch(_){}}
+  if(!cart)return null;
+  return {lon:Cesium.Math.toDegrees(cart.longitude),lat:Cesium.Math.toDegrees(cart.latitude),range:v.camera.positionCartographic.height<85000?15000:0};
+ }
  return null
 }
 
@@ -51,8 +57,8 @@ function scheduleRoads(){clearTimeout(roadTimer);roadTimer=setTimeout(loadRoads,
 function roadView(){
  const p=viewCenter();if(!p)return null;
  const altitude=mode==='photo'&&viewer?Math.max(0,viewer.camera.positionCartographic.height):map?40075016/Math.pow(2,map.getZoom()):0;
- if(altitude>85000)return null;
- const radius=Math.max(1800,Math.min(15000,altitude*1.8));
+ if(altitude>180000||!p.range)return null;
+ const radius=Math.max(1800,Math.min(15000,Math.max(p.range,altitude*0.35)));
  return {...p,radius};
 }
 function routeStyle(ref){return /^I\s*[- ]?\d/i.test(ref)?'#1854a3':/^US\s*[- ]?\d/i.test(ref)?'#f5f5ef':'#276744'}
@@ -63,9 +69,9 @@ function drawRoads(items){
  }else if(mode==='photo'&&viewer){
  if(!roadLabels){roadLabels=new Cesium.LabelCollection({scene:viewer.scene});viewer.scene.primitives.add(roadLabels)}
  for(const p of items){
- let height=0;try{const h=viewer.scene.sampleHeightSupported?viewer.scene.sampleHeight(Cesium.Cartographic.fromDegrees(p.lon,p.lat)):undefined;if(Number.isFinite(h))height=h;else continue;}catch(_){continue;}
+ let height=0;try{const h=viewer.scene.globe.getHeight(Cesium.Cartographic.fromDegrees(p.lon,p.lat));if(Number.isFinite(h))height=h;}catch(_){} 
  const color=routeStyle(p.ref);
- roadLabels.add({position:Cesium.Cartesian3.fromDegrees(p.lon,p.lat,height+5),text:p.ref,font:'bold 13px sans-serif',fillColor:color==='#f5f5ef'?Cesium.Color.BLACK:Cesium.Color.WHITE,showBackground:true,backgroundColor:Cesium.Color.fromCssColorString(color),backgroundPadding:new Cesium.Cartesian2(7,4),disableDepthTestDistance:Number.POSITIVE_INFINITY,scaleByDistance:new Cesium.NearFarScalar(200,1,40000,.65),distanceDisplayCondition:new Cesium.DistanceDisplayCondition(0,85000)});
+ roadLabels.add({position:Cesium.Cartesian3.fromDegrees(p.lon,p.lat,height+18),text:p.ref,font:'bold 15px sans-serif',fillColor:color==='#f5f5ef'?Cesium.Color.BLACK:Cesium.Color.WHITE,showBackground:true,backgroundColor:Cesium.Color.fromCssColorString(color),backgroundPadding:new Cesium.Cartesian2(7,4),disableDepthTestDistance:Number.POSITIVE_INFINITY,scaleByDistance:new Cesium.NearFarScalar(200,1,40000,.65),distanceDisplayCondition:new Cesium.DistanceDisplayCondition(0,85000)});
  }
  viewer.scene.requestRender();
  }
@@ -93,10 +99,10 @@ async function loadRoads(){
  roadKey=key;const id=++roadGeneration;roadAbort?.abort();clearRoads();
  if(roadCache.has(key)){drawRoads(roadCache.get(key));roadStatus('Highway numbers · OpenStreetMap');return}
  roadAbort=new AbortController();const ctrl=roadAbort,t=setTimeout(()=>ctrl.abort(),12000);
- const query='[out:json][timeout:9];way(around:'+Math.round(p.radius)+','+p.lat.toFixed(5)+','+p.lon.toFixed(5)+')["highway"~"^(motorway|trunk|primary|secondary)$"]["ref"];out geom 600;';
+ const query='[out:json][timeout:15];way(around:'+Math.round(p.radius)+','+p.lat.toFixed(5)+','+p.lon.toFixed(5)+')["highway"~"^(motorway|trunk|primary|secondary)$"]["ref"];out geom;';
  roadStatus('Loading highway numbers…');
- try{const response=await fetch('https://overpass-api.de/api/interpreter',{method:'POST',body:new URLSearchParams({data:query}),signal:ctrl.signal});if(!response.ok)throw Error('Road service unavailable');const j=await response.json();if(!Array.isArray(j.elements)||j.remark)throw Error('Incomplete road response');if(id!==roadGeneration||!roadsEnabled||nightEnabled)return;const items=parseRoads(j.elements,p);roadCache.set(key,items);if(roadCache.size>24)roadCache.delete(roadCache.keys().next().value);drawRoads(items);roadStatus(items.length?'Highway numbers · OpenStreetMap':'No numbered roads returned in this view.');}
- catch(_){if(id===roadGeneration){roadKey='';roadStatus('Road labels temporarily unavailable. Move the map to retry.')}}finally{clearTimeout(t)}
+ try{let j=null,lastError=null;for(const endpoint of ['https://overpass-api.de/api/interpreter','https://overpass.private.coffee/api/interpreter']){try{const response=await fetch(endpoint,{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded;charset=UTF-8'},body:new URLSearchParams({data:query}),signal:ctrl.signal});if(!response.ok)throw Error('HTTP '+response.status);const data=await response.json();if(!Array.isArray(data.elements)||data.remark)throw Error('Incomplete Overpass response');j=data;break}catch(err){lastError=err;if(ctrl.signal.aborted)throw err}}if(!j)throw lastError||Error('Road service unavailable');if(id!==roadGeneration||!roadsEnabled||nightEnabled)return;const items=parseRoads(j.elements,p);roadCache.set(key,items);if(roadCache.size>24)roadCache.delete(roadCache.keys().next().value);drawRoads(items);roadStatus(items.length?items.length+' route labels · OpenStreetMap':'No numbered roads in this view. Zoom closer or move along a highway.');}
+ catch(_){if(id===roadGeneration){roadKey='';roadStatus('Road data unavailable. Try again in a moment.')}}finally{clearTimeout(t)}
 }
 
 function goPOI(p){if(p.key&&places[p.key]){jump(p.key);return}if(mode==='photo'&&viewer){viewer.camera.cancelFlight();viewer.camera.flyToBoundingSphere(new Cesium.BoundingSphere(Cesium.Cartesian3.fromDegrees(p.lon,p.lat),100),{offset:new Cesium.HeadingPitchRange(-.4,-.8,650),duration:1.2})}else if(map)map.flyTo({center:[p.lon,p.lat],zoom:17,pitch:tilted?62:0})}
