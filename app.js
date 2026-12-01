@@ -50,7 +50,7 @@ function viewCenter(){
  return null
 }
 
-let roadsEnabled=true,roadLabels=null,roadTimer,roadAbort,roadGeneration=0,roadKey='',roadCache=new Map(),roadMarkers=[];
+let freewayEnabled=true,streetEnabled=true,roadsEnabled=true,roadLabels=null,roadTimer,roadAbort,roadGeneration=0,roadKey='',roadCache=new Map(),roadMarkers=[];
 function roadStatus(text){$('roadStatus').textContent=text}
 function clearRoads(){if(roadLabels)roadLabels.removeAll();for(const m of roadMarkers)m.remove();roadMarkers=[]}
 function scheduleRoads(){
@@ -58,7 +58,7 @@ function scheduleRoads(){
   if(mode==='map'&&map&&ready){
     const visible=roadsEnabled&&!nightEnabled?'visible':'none';
     for(const id of ['route-reference-labels','major-road-name-labels','street-name-labels']){
-      if(map.getLayer(id))map.setLayoutProperty(id,'visibility',visible);
+      if(map.getLayer(id))map.setLayoutProperty(id,'visibility',!nightEnabled&&(id==='route-reference-labels'?freewayEnabled:streetEnabled)?'visible':'none');
     }
     roadStatus(visible==='visible'?(map.getLayer('route-reference-labels')?'Road label layer enabled · OpenStreetMap':'Road label layer unavailable'):'');
     return;
@@ -77,12 +77,13 @@ function drawRoads(items){
   clearRoads();if(!roadsEnabled||nightEnabled)return;
   if(mode==='map'&&map&&ready){
     for(const id of ['route-reference-labels','major-road-name-labels','street-name-labels']){
-      if(map.getLayer(id))map.setLayoutProperty(id,'visibility','visible');
+      if(map.getLayer(id))map.setLayoutProperty(id,'visibility',(id==='route-reference-labels'?freewayEnabled:streetEnabled)?'visible':'none');
     }
     roadStatus('Highway numbers and road names · OpenStreetMap');
   }else if(mode==='photo'&&viewer){
     if(!roadLabels){roadLabels=new Cesium.LabelCollection({scene:viewer.scene});viewer.scene.primitives.add(roadLabels)}
     for(const p of items){
+      if(p.kind==='street'?!streetEnabled:!freewayEnabled)continue;
       let height=0;try{const cart=Cesium.Cartographic.fromDegrees(p.lon,p.lat);const h=viewer.scene.sampleHeightSupported?viewer.scene.sampleHeight(cart):viewer.scene.globe.getHeight(cart);if(Number.isFinite(h))height=h;}catch(_){}
       const color=p.kind==='street'?'#26323b':routeStyle(p.ref);
       roadLabels.add({position:Cesium.Cartesian3.fromDegrees(p.lon,p.lat,height+18),text:p.ref,font:p.kind==='street'?'bold 14px sans-serif':'bold 15px sans-serif',fillColor:color==='#f5f5ef'?Cesium.Color.BLACK:Cesium.Color.WHITE,showBackground:true,backgroundColor:Cesium.Color.fromCssColorString(color),backgroundPadding:new Cesium.Cartesian2(7,4),disableDepthTestDistance:Number.POSITIVE_INFINITY,scaleByDistance:new Cesium.NearFarScalar(200,1,40000,.85),distanceDisplayCondition:new Cesium.DistanceDisplayCondition(0,p.kind==='street'?25000:180000)});
@@ -95,9 +96,9 @@ function parseRoads(elements,center){
  for(const e of elements){
  const tags=e.tags||{},geom=e.geometry||[];
  if(!geom.length)continue;
- for(const [kind,value] of [['route',tags.ref],['street',tags.name]]){
+ for(const [kind,value] of [['route',tags.ref],[/^(motorway|motorway_link|trunk|trunk_link)$/.test(tags.highway)?'freeway':'street',tags.name]]){
  if(!value)continue;
- const spacing=kind==='route'?Math.max(250,center.radius/10):Math.max(110,center.radius/16);
+ const spacing=kind!=='street'?Math.max(250,center.radius/10):Math.max(110,center.radius/16);
  for(const label of value.split(';').map(v=>v.trim()).filter(Boolean).slice(0,3)){
  for(let n=0;n<geom.length;n++){
  const g=geom[n],next=geom[n+1]||g;
@@ -107,7 +108,7 @@ function parseRoads(elements,center){
  if(dist>center.radius)continue;
  const k=kind+':'+label+':'+Math.round(x/spacing)+':'+Math.round(y/spacing);
  if(used.has(k))continue;used.add(k);
- (kind==='route'?routes:names).push({ref:label,kind,lon,lat,dist,priority:tags.highway==='motorway'?0:1});
+ (kind!=='street'?routes:names).push({ref:label,kind,lon,lat,dist,priority:tags.highway==='motorway'?0:1});
  }
  }
  }
@@ -439,7 +440,9 @@ window.visualViewport?.addEventListener('scroll',syncViewport);
 window.addEventListener('orientationchange',syncViewport);
 window.addEventListener('pageshow',syncViewport);
 syncViewport();applyGraphics();
-$('highwayLabels').onclick=()=>{roadsEnabled=!roadsEnabled;toggle('highwayLabels',roadsEnabled);++roadGeneration;roadAbort?.abort();clearTimeout(roadTimer);clearRoads();roadKey='';scheduleRoads();if(!roadsEnabled)roadStatus('')};
+function refreshRoadToggles(){roadsEnabled=freewayEnabled||streetEnabled;toggle('highwayLabels',freewayEnabled);if($('streetLabels'))toggle('streetLabels',streetEnabled);++roadGeneration;roadAbort?.abort();clearTimeout(roadTimer);const cached=roadCache.get(roadKey);if(cached&&mode==='photo')drawRoads(cached);else clearRoads();roadKey='';scheduleRoads();if(!roadsEnabled)roadStatus('');}
+$('highwayLabels').onclick=()=>{freewayEnabled=!freewayEnabled;refreshRoadToggles()};
+if($('streetLabels'))$('streetLabels').onclick=()=>{streetEnabled=!streetEnabled;refreshRoadToggles()};
 $('landmarkLabels').onclick=()=>{labelsEnabled=!labelsEnabled;toggle('landmarkLabels',labelsEnabled);if(!labelsEnabled){++poiGeneration;poiAbort?.abort()}updateLabels();if(labelsEnabled)schedulePOIs()};
 document.querySelectorAll('[data-lighting]').forEach(b=>b.onclick=()=>{viewLighting=b.dataset.lighting;applyNight()});$('stargaze').onclick=startStargazing;syncLighting();
 $('openPanel').onclick=()=>showPanel(!$('panel').classList.contains('open'));$('closePanel').onclick=()=>{showPanel(false);$('openPanel').focus({preventScroll:true})};$('perspective').onclick=()=>{tilted=!tilted;toggle('perspective',tilted);if(mode==='map')map?.easeTo({pitch:tilted?62:0,bearing:tilted?-28:0});else if(viewer){viewer.camera.cancelFlight();viewer.camera.setView({orientation:{heading:viewer.camera.heading,pitch:tilted?-.8:-Math.PI/2,roll:0}})}};
