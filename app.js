@@ -69,7 +69,7 @@ function roadView(){
  const p=viewCenter();if(!p)return null;
  const altitude=mode==='photo'&&viewer?Math.max(0,viewer.camera.positionCartographic.height):map?40075016/Math.pow(2,map.getZoom()):0;
  if(altitude>180000)return null;
- const radius=Math.max(1800,Math.min(15000,Math.max(p.range||0,altitude*0.35)));
+ const radius=Math.max(1800,Math.min(15000,altitude*1.6));
  return {...p,radius};
 }
 function routeStyle(ref){return /^I\s*[- ]?\d/i.test(ref)?'#1854a3':/^US\s*[- ]?\d/i.test(ref)?'#f5f5ef':'#276744'}
@@ -85,7 +85,7 @@ function drawRoads(items){
     for(const p of items){
       let height=0;try{const cart=Cesium.Cartographic.fromDegrees(p.lon,p.lat);const h=viewer.scene.sampleHeightSupported?viewer.scene.sampleHeight(cart):viewer.scene.globe.getHeight(cart);if(Number.isFinite(h))height=h;}catch(_){}
       const color=p.kind==='street'?'#26323b':routeStyle(p.ref);
-      roadLabels.add({position:Cesium.Cartesian3.fromDegrees(p.lon,p.lat,height+18),text:p.ref,font:p.kind==='street'?'12px sans-serif':'bold 15px sans-serif',fillColor:color==='#f5f5ef'?Cesium.Color.BLACK:Cesium.Color.WHITE,showBackground:true,backgroundColor:Cesium.Color.fromCssColorString(color),backgroundPadding:new Cesium.Cartesian2(7,4),disableDepthTestDistance:Number.POSITIVE_INFINITY,scaleByDistance:new Cesium.NearFarScalar(200,1,40000,.65),distanceDisplayCondition:new Cesium.DistanceDisplayCondition(0,p.kind==='street'?6500:85000)});
+      roadLabels.add({position:Cesium.Cartesian3.fromDegrees(p.lon,p.lat,height+18),text:p.ref,font:p.kind==='street'?'bold 14px sans-serif':'bold 15px sans-serif',fillColor:color==='#f5f5ef'?Cesium.Color.BLACK:Cesium.Color.WHITE,showBackground:true,backgroundColor:Cesium.Color.fromCssColorString(color),backgroundPadding:new Cesium.Cartesian2(7,4),disableDepthTestDistance:Number.POSITIVE_INFINITY,scaleByDistance:new Cesium.NearFarScalar(200,1,40000,.85),distanceDisplayCondition:new Cesium.DistanceDisplayCondition(0,p.kind==='street'?25000:180000)});
     }
     viewer.scene.requestRender();
   }
@@ -121,13 +121,27 @@ async function loadRoads(){
  if(key===roadKey&&roadCache.has(key)){drawRoads(roadCache.get(key));return}
  roadKey=key;const id=++roadGeneration;roadAbort?.abort();
  if(roadCache.has(key)){drawRoads(roadCache.get(key));roadStatus('Highway numbers · OpenStreetMap');return}
- roadAbort=new AbortController();const ctrl=roadAbort,t=setTimeout(()=>ctrl.abort(),24000);
- const area='(around:'+Math.round(p.radius)+','+p.lat.toFixed(5)+','+p.lon.toFixed(5)+')';
- const localArea='(around:'+Math.round(Math.min(p.radius,2500))+','+p.lat.toFixed(5)+','+p.lon.toFixed(5)+')';
- const query='[out:json][timeout:18];(way'+area+'["highway"~"^(motorway|trunk|primary|secondary|tertiary)$"]["ref"];way'+area+'["highway"~"^(motorway|trunk|primary|secondary|tertiary)$"]["name"];way'+localArea+'["highway"~"^(residential|unclassified|living_street|service)$"]["name"];);out geom;';
+ roadAbort=new AbortController();const ctrl=roadAbort;
+ const area=r=>'(around:'+Math.round(r)+','+p.lat.toFixed(5)+','+p.lon.toFixed(5)+')';
+ const queries=[
+ '[out:json][timeout:12];way'+area(p.radius)+'["highway"~"^(motorway|trunk|primary|secondary|tertiary)$"]["ref"];out geom;',
+ '[out:json][timeout:12];way'+area(Math.min(p.radius,3000))+'["highway"~"^(motorway|trunk|primary|secondary|tertiary|residential|unclassified|living_street|service)$"]["name"];out geom;'
+ ];
  roadStatus('Loading route numbers and street names…');
- try{let j=null,lastError=null;for(const endpoint of ['https://overpass-api.de/api/interpreter','https://overpass.private.coffee/api/interpreter']){try{const response=await fetch(endpoint,{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded;charset=UTF-8'},body:new URLSearchParams({data:query}),signal:ctrl.signal});if(!response.ok)throw Error('HTTP '+response.status);const data=await response.json();if(!Array.isArray(data.elements)||data.remark)throw Error('Incomplete Overpass response');j=data;break}catch(err){lastError=err;if(ctrl.signal.aborted)throw err}}if(!j)throw lastError||Error('Road service unavailable');if(id!==roadGeneration||!roadsEnabled||nightEnabled)return;const items=parseRoads(j.elements,p);roadCache.set(key,items);if(roadCache.size>24)roadCache.delete(roadCache.keys().next().value);drawRoads(items);roadStatus(items.length?items.filter(x=>x.kind==='route').length+' route labels · '+items.filter(x=>x.kind==='street').length+' street labels':'No named or numbered roads in this view. Zoom closer or move along a highway.');}
- catch(_){if(id===roadGeneration){roadKey='';roadStatus('Road data unavailable. Try again in a moment.')}}finally{clearTimeout(t)}
+ async function requestRoads(query){
+ for(const endpoint of ['https://overpass-api.de/api/interpreter','https://overpass.private.coffee/api/interpreter']){
+ if(ctrl.signal.aborted)throw Error('Cancelled');
+ const attempt=new AbortController(),cancel=()=>attempt.abort();ctrl.signal.addEventListener('abort',cancel,{once:true});const timer=setTimeout(cancel,16000);
+ try{const response=await fetch(endpoint,{method:'POST',body:new URLSearchParams({data:query}),signal:attempt.signal});if(!response.ok)throw Error('HTTP '+response.status);const data=await response.json();if(!Array.isArray(data.elements)||data.remark)throw Error('Incomplete response');return data.elements;}catch(e){if(ctrl.signal.aborted)throw e;}finally{clearTimeout(timer);ctrl.signal.removeEventListener('abort',cancel);}
+ }
+ throw Error('Road service unavailable');
+ }
+ const elements=new Map();let success=0;
+ await Promise.all(queries.map(async query=>{try{const rows=await requestRoads(query);if(id!==roadGeneration||ctrl.signal.aborted||mode!=='photo'||!roadsEnabled||nightEnabled)return;success++;for(const e of rows)elements.set(e.id,e);const items=parseRoads([...elements.values()],p);drawRoads(items);roadStatus(items.filter(x=>x.kind==='route').length+' route labels · '+items.filter(x=>x.kind==='street').length+' street labels');}catch(e){console.warn('Road query failed',e);}}));
+ if(id!==roadGeneration||ctrl.signal.aborted)return;
+ if(success===2){roadCache.set(key,parseRoads([...elements.values()],p));if(roadCache.size>24)roadCache.delete(roadCache.keys().next().value);}
+ else {roadKey='';roadStatus(success?'Partial road data · move map to retry':'Road data unavailable · move map to retry');}
+
 }
 
 function goPOI(p){if(p.key&&places[p.key]){jump(p.key);return}if(mode==='photo'&&viewer){viewer.camera.cancelFlight();viewer.camera.flyToBoundingSphere(new Cesium.BoundingSphere(Cesium.Cartesian3.fromDegrees(p.lon,p.lat),100),{offset:new Cesium.HeadingPitchRange(-.4,-.8,650),duration:1.2})}else if(map)map.flyTo({center:[p.lon,p.lat],zoom:17,pitch:tilted?62:0})}
