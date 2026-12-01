@@ -291,7 +291,7 @@ map.addLayer({id:'socal-buildings',type:'fill-extrusion',source,'source-layer':'
 if(!map.getSource('oam-imagery')){
  map.addSource('oam-imagery',{type:'raster',tiles:['https://global.imagery.hotosm.org/{z}/{x}/{y}.png'],tileSize:256,attribution:'Imagery © OpenAerialMap contributors · HOTOSM'});
  const firstSymbol=map.getStyle().layers.find(l=>l.type==='symbol')?.id;
- map.addLayer({id:'oam-imagery-layer',type:'raster',source:'oam-imagery',layout:{visibility:'none'},paint:{'raster-opacity':0.88}},firstSymbol);
+ map.addLayer({id:'oam-imagery-layer',type:'raster',source:'oam-imagery',layout:{visibility:'none'},paint:{'raster-opacity':0.88}},map.getLayer('socal-buildings')?'socal-buildings':firstSymbol);
 }
 ready=true;if(mode==='map'&&!photoBusy){chip('3D MAP READY');status('Map ready. Building geometry is based on mapped footprints; heights may be estimated.');}schedulePOIs();}catch(e){status('Map overlay failed: '+e.message);console.error(e)}});
 map.on('move',()=>{const c=map.getCenter();$('locationPill').textContent=c.lat.toFixed(4)+'° N · '+Math.abs(c.lng).toFixed(4)+'° W'});map.on('moveend',schedulePOIs);setTimeout(()=>{if(!ready&&mode==='map'&&!photoBusy)status('Map still loading. External tile services may be unavailable.')},14000)}
