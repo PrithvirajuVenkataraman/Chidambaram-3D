@@ -99,7 +99,7 @@ function parseRoads(elements,center){
  for(const [kind,value] of [['route',tags.ref],[/^(motorway|motorway_link|trunk|trunk_link)$/.test(tags.highway)?'freeway':'street',tags.name]]){
  if(!value)continue;
  const spacing=kind!=='street'?Math.max(250,center.radius/10):Math.max(110,center.radius/16);
- for(const label of value.split(';').map(v=>v.trim()).filter(Boolean).slice(0,3)){
+ for(const label of String(value).split(';').map(v=>v.trim()).filter(Boolean)){
  for(let n=0;n<geom.length;n++){
  const g=geom[n],next=geom[n+1]||g;
  const lon=(g.lon+next.lon)/2,lat=(g.lat+next.lat)/2;
@@ -113,7 +113,7 @@ function parseRoads(elements,center){
  }
  }
  }
- return [...routes.sort((a,b)=>a.priority-b.priority||a.dist-b.dist).slice(0,100),...names.sort((a,b)=>a.dist-b.dist).slice(0,120)];
+ return [...routes.sort((a,b)=>a.priority-b.priority||a.dist-b.dist),...names.sort((a,b)=>a.dist-b.dist)];
 }
 // Decode the same OpenFreeMap vector source used by the aerial basemap.
 async function vectorRoads(p,signal){
@@ -126,7 +126,7 @@ async function vectorRoads(p,signal){
  const dx=p.radius/(111000*Math.max(.15,Math.cos(p.lat*Math.PI/180))),dy=p.radius/111000;
  const jobs=[];for(let x=Math.floor(tx(p.lon-dx));x<=Math.floor(tx(p.lon+dx));x++)for(let y=Math.max(0,Math.floor(ty(p.lat+dy)));y<=Math.min(n-1,Math.floor(ty(p.lat-dy)));y++)jobs.push([x,y]);
  jobs.sort((a,b)=>Math.hypot(a[0]+.5-tx(p.lon),a[1]+.5-ty(p.lat))-Math.hypot(b[0]+.5-tx(p.lon),b[1]+.5-ty(p.lat)));
- const rows=await Promise.allSettled(jobs.slice(0,16).map(async ([x,y])=>{
+ const rows=await Promise.allSettled(jobs.map(async ([x,y])=>{
  const xx=(x+n)%n,url=meta.tiles[0].replace('{z}',z).replace('{x}',xx).replace('{y}',y);
  const r=await fetch(url,{signal});if(!r.ok)throw Error('Vector tile '+r.status);
  const tile=new VectorTile(new Pbf(new Uint8Array(await r.arrayBuffer()))),layer=tile.layers.transportation_name;if(!layer)return [];
