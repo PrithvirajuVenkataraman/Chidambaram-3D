@@ -56,9 +56,11 @@ function clearRoads(){if(roadLabels)roadLabels.removeAll();for(const m of roadMa
 function scheduleRoads(){
   clearTimeout(roadTimer);
   if(mode==='map'&&map&&ready){
-    const layer=map.getLayer('route-reference-labels');
-    if(layer)map.setLayoutProperty('route-reference-labels','visibility',roadsEnabled&&!nightEnabled?'visible':'none');
-    roadStatus(roadsEnabled&&!nightEnabled?'Route numbers follow major highway lines · OpenStreetMap':'');
+    const visible=roadsEnabled&&!nightEnabled?'visible':'none';
+    for(const id of ['route-reference-labels','major-road-name-labels','street-name-labels']){
+      if(map.getLayer(id))map.setLayoutProperty(id,'visibility',visible);
+    }
+    roadStatus(visible==='visible'?'Highway numbers and road names · OpenStreetMap':'');
     return;
   }
   roadTimer=setTimeout(loadRoads,850);
@@ -282,7 +284,7 @@ map.addLayer({id:'socal-buildings',type:'fill-extrusion',source,'source-layer':'
   layout:{'symbol-placement':'line','symbol-spacing':900,'text-field':['get','name'],'text-font':fontStack,'text-size':['interpolate',['linear'],['zoom'],13.5,10,16,12,19,14],'text-keep-upright':true,'text-rotation-alignment':'map','text-pitch-alignment':'viewport','text-max-angle':40,'text-padding':3,'text-allow-overlap':false,'text-ignore-placement':false,'visibility':labelVisibility},
   paint:{'text-color':'#f8f2d8','text-halo-color':'#17232c','text-halo-width':2.5}});
  map.addLayer({id:'street-name-labels',type:'symbol',source,'source-layer':'transportation_name',minzoom:15,maxzoom:20,
-  filter:['all',['has','name'],['!=',['get','name'],'' ],['in',['get','class'],['literal',['tertiary','residential','unclassified','living_street','service']]]],
+  filter:['all',['has','name'],['!=',['get','name'],'' ],['in',['get','class'],['literal',['tertiary','minor','service']]]],
   layout:{'symbol-placement':'line','symbol-spacing':750,'text-field':['get','name'],'text-font':fontStack,'text-size':['interpolate',['linear'],['zoom'],15,10,17,12,19,14],'text-keep-upright':true,'text-rotation-alignment':'map','text-pitch-alignment':'viewport','text-max-angle':35,'text-padding':3,'text-allow-overlap':false,'text-ignore-placement':false,'visibility':labelVisibility},
   paint:{'text-color':'#fff','text-halo-color':'#17232c','text-halo-width':2.5}});}
 ready=true;if(mode==='map'&&!photoBusy){chip('3D MAP READY');status('Map ready. Building geometry is based on mapped footprints; heights may be estimated.');}schedulePOIs();}catch(e){status('Map overlay failed: '+e.message);console.error(e)}});
