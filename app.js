@@ -510,20 +510,42 @@ async function voiceNavigate(raw){
  }catch(e){if(generation!==voiceGeneration)return;throw e;}finally{clearTimeout(timer);}
 }
 const voiceButton=$('voiceNavigate');
+let micPermissionPending=null;
+function requestMicrophonePermission(){
+ if(micPermissionPending)return micPermissionPending;
+ if(!window.isSecureContext||!navigator.mediaDevices?.getUserMedia)return Promise.resolve('unsupported');
+ micPermissionPending=(async()=>{
+  try{
+   if(navigator.permissions?.query){try{const p=await navigator.permissions.query({name:'microphone'});if(p.state==='granted')return 'granted';if(p.state==='denied')return 'denied';}catch(_){}}
+   const stream=await navigator.mediaDevices.getUserMedia({audio:true});
+   stream.getTracks().forEach(track=>track.stop());
+   return 'granted';
+  }catch(e){return e.name==='NotAllowedError'?'denied':e.name==='NotFoundError'?'missing':'unavailable';}
+ })().finally(()=>{micPermissionPending=null;});
+ return micPermissionPending;
+}
+function microphoneNotice(state){
+ if(!voiceButton)return;
+ if(state==='granted'){voiceButton.title='Speak a destination';return;}
+ voiceButton.title=state==='unsupported'?'Microphone access unavailable. Open in Safari or Chrome.':state==='missing'?'No microphone detected.':'Tap microphone to enable voice navigation. Check browser permissions if blocked.';
+}
+function startupMicrophone(){if(!voiceButton)return;requestMicrophonePermission().then(microphoneNotice);}
+
 function voiceState(on,title){voiceButton.setAttribute('aria-pressed',String(on));voiceButton.style.color=on?'#ff6262':'';voiceButton.title=title;voiceButton.setAttribute('aria-label',title);}
 function voiceFallback(message){const q=window.prompt(message+' Enter a destination instead:');if(q?.trim())voiceNavigate(q).catch(e=>alert(e.message));}
 if(voiceButton)voiceButton.onclick=()=>{
  const Speech=window.webkitSpeechRecognition||window.SpeechRecognition;
- if(!Speech){voiceFallback('Speech recognition is unavailable in this browser.');return;}
+ if(!Speech){voiceFallback('Speech recognition is unavailable in this browser. Open this link in Safari or Chrome for voice navigation.');return;}
  if(recognition){const previous=recognition;recognition=null;try{previous.abort();}catch(_){}voiceState(false,'Speak a destination');}
  const r=new Speech();recognition=r;r.lang='en-US';r.interimResults=false;r.maxAlternatives=1;
  let heard=false,failed='',cancelled=false;
  const reset=()=>{if(recognition===r){recognition=null;voiceState(false,'Speak a destination');}};
  voiceState(true,'Listening for a destination');
  r.onresult=e=>{if(recognition!==r)return;const q=e.results[0][0].transcript;if(!q||heard)return;heard=true;reset();try{r.stop();}catch(_){}voiceNavigate(q).catch(err=>alert('Destination search failed: '+err.message));};
- r.onerror=e=>{if(recognition!==r)return;failed=e.error;reset();if(failed!=='aborted')alert('Voice recognition: '+failed+'. Check microphone permission and try again.');};
+ r.onerror=e=>{if(recognition!==r)return;failed=e.error;reset();if(failed==='not-allowed'||failed==='service-not-allowed'){requestMicrophonePermission().then(state=>{microphoneNotice(state);alert(state==='granted'?'Microphone enabled. Tap the microphone again to speak.':'Voice access is blocked. Allow microphone access in browser settings, or open AerialView directly in Safari or Chrome.');});}else if(failed!=='aborted')alert('Voice recognition: '+failed+'. Check microphone permission and try again.');};
  r.onend=()=>{if(recognition!==r)return;reset();if(!heard&&!failed&&!cancelled)voiceButton.title='No speech received. Tap to try again.';};
  try{r.start();}catch(e){reset();alert('Could not start microphone: '+e.message);}
 };
+startupMicrophone();
 (async()=>{try{const response=await fetch('/api/cesium-config',{cache:'no-store'});if(!response.ok)return;const data=await response.json();if(typeof data.token==='string'&&data.token.trim()){configuredToken=data.token.trim();await photo(configuredToken);}}catch(e){/* Local static hosting still supports manual entry. */}finally{if(mode!=='photo'&&!map)mapInit();}})();
 })();
