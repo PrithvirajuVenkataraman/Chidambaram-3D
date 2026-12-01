@@ -52,7 +52,8 @@ function viewCenter(){
 
 let freewayEnabled=true,streetEnabled=true,roadsEnabled=true,roadLabels=null,roadTimer,roadAbort,roadGeneration=0,roadKey='',roadCache=new Map(),roadMarkers=[];
 function roadStatus(text){$('roadStatus').textContent=text}
-function clearRoads(){if(roadLabels)roadLabels.removeAll();for(const m of roadMarkers)m.remove();roadMarkers=[]}
+let roadDrawGeneration=0;
+function clearRoads(){++roadDrawGeneration;if(roadLabels)roadLabels.removeAll();for(const m of roadMarkers)m.remove();roadMarkers=[]}
 function scheduleRoads(){
   clearTimeout(roadTimer);
   if(mode==='map'&&map&&ready){
@@ -82,13 +83,17 @@ function drawRoads(items){
     roadStatus('Highway numbers and road names · OpenStreetMap');
   }else if(mode==='photo'&&viewer){
     if(!roadLabels){roadLabels=new Cesium.LabelCollection({scene:viewer.scene});viewer.scene.primitives.add(roadLabels)}
-    for(const p of items){
+    const generation=roadDrawGeneration;let index=0;
+    function batch(){if(generation!==roadDrawGeneration||mode!=='photo'||!roadsEnabled||nightEnabled)return;const start=performance.now();
+    while(index<items.length&&performance.now()-start<7){const p=items[index++];
       if(p.kind==='street'?!streetEnabled:!freewayEnabled)continue;
       let height=0;try{const cart=Cesium.Cartographic.fromDegrees(p.lon,p.lat);const h=viewer.scene.sampleHeightSupported?viewer.scene.sampleHeight(cart):viewer.scene.globe.getHeight(cart);if(Number.isFinite(h))height=h;}catch(_){}
       const color=p.kind==='street'?'#26323b':routeStyle(p.ref);
       roadLabels.add({position:Cesium.Cartesian3.fromDegrees(p.lon,p.lat,height+18),text:p.ref,font:p.kind==='street'?'bold 14px sans-serif':'bold 15px sans-serif',fillColor:color==='#f5f5ef'?Cesium.Color.BLACK:Cesium.Color.WHITE,showBackground:true,backgroundColor:Cesium.Color.fromCssColorString(color),backgroundPadding:new Cesium.Cartesian2(7,4),disableDepthTestDistance:Number.POSITIVE_INFINITY,scaleByDistance:new Cesium.NearFarScalar(200,1,40000,.85),distanceDisplayCondition:new Cesium.DistanceDisplayCondition(0,p.kind==='street'?25000:180000)});
     }
-    viewer.scene.requestRender();
+    viewer.scene.requestRender();if(index<items.length)requestAnimationFrame(batch);
+    }
+    requestAnimationFrame(batch);
   }
 }
 function parseRoads(elements,center){
@@ -126,12 +131,12 @@ async function vectorRoads(p,signal){
  const dx=p.radius/(111000*Math.max(.15,Math.cos(p.lat*Math.PI/180))),dy=p.radius/111000;
  const jobs=[];for(let x=Math.floor(tx(p.lon-dx));x<=Math.floor(tx(p.lon+dx));x++)for(let y=Math.max(0,Math.floor(ty(p.lat+dy)));y<=Math.min(n-1,Math.floor(ty(p.lat-dy)));y++)jobs.push([x,y]);
  jobs.sort((a,b)=>Math.hypot(a[0]+.5-tx(p.lon),a[1]+.5-ty(p.lat))-Math.hypot(b[0]+.5-tx(p.lon),b[1]+.5-ty(p.lat)));
- const rows=await Promise.allSettled(jobs.map(async ([x,y])=>{
+ const rows=[];for(let offset=0;offset<jobs.length;offset+=6){if(signal.aborted)throw Error('Cancelled');rows.push(...await Promise.allSettled(jobs.slice(offset,offset+6).map(async ([x,y])=>{
  const xx=(x+n)%n,url=meta.tiles[0].replace('{z}',z).replace('{x}',xx).replace('{y}',y);
  const r=await fetch(url,{signal});if(!r.ok)throw Error('Vector tile '+r.status);
  const tile=new VectorTile(new Pbf(new Uint8Array(await r.arrayBuffer()))),layer=tile.layers.transportation_name;if(!layer)return [];
  const result=[];for(let i=0;i<layer.length;i++){const f=layer.feature(i),props=f.properties;if(!props.name&&!props.ref)continue;const g=f.toGeoJSON(xx,y,z).geometry;for(const line of g.type==='LineString'?[g.coordinates]:g.type==='MultiLineString'?g.coordinates:[])result.push({tags:{name:props.name,ref:props.ref,highway:props.class},geometry:line.map(([lon,lat])=>({lon,lat}))});}return result;
- }));
+ })));}
  if(!rows.some(r=>r.status==='fulfilled'))throw Error('Vector roads unavailable');
  return parseRoads(rows.flatMap(r=>r.status==='fulfilled'?r.value:[]),p);
 }
