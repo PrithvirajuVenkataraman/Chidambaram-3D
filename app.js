@@ -287,6 +287,12 @@ map.addLayer({id:'socal-buildings',type:'fill-extrusion',source,'source-layer':'
   filter:['all',['has','name'],['!=',['get','name'],'' ],['in',['get','class'],['literal',['tertiary','minor','service']]]],
   layout:{'symbol-placement':'line','symbol-spacing':750,'text-field':['get','name'],'text-font':fontStack,'text-size':['interpolate',['linear'],['zoom'],15,10,17,12,19,14],'text-keep-upright':true,'text-rotation-alignment':'map','text-pitch-alignment':'viewport','text-max-angle':35,'text-padding':3,'text-allow-overlap':false,'text-ignore-placement':false,'visibility':labelVisibility},
   paint:{'text-color':'#fff','text-halo-color':'#17232c','text-halo-width':2.5}});}
+// OpenAerialMap global mosaic. Low zooms show coverage; zoom 14+ serves imagery.
+if(!map.getSource('oam-imagery')){
+ map.addSource('oam-imagery',{type:'raster',tiles:['https://global.imagery.hotosm.org/{z}/{x}/{y}.png'],tileSize:256,attribution:'Imagery © OpenAerialMap contributors · HOTOSM'});
+ const firstSymbol=map.getStyle().layers.find(l=>l.type==='symbol')?.id;
+ map.addLayer({id:'oam-imagery-layer',type:'raster',source:'oam-imagery',layout:{visibility:'none'},paint:{'raster-opacity':0.88}},firstSymbol);
+}
 ready=true;if(mode==='map'&&!photoBusy){chip('3D MAP READY');status('Map ready. Building geometry is based on mapped footprints; heights may be estimated.');}schedulePOIs();}catch(e){status('Map overlay failed: '+e.message);console.error(e)}});
 map.on('move',()=>{const c=map.getCenter();$('locationPill').textContent=c.lat.toFixed(4)+'° N · '+Math.abs(c.lng).toFixed(4)+'° W'});map.on('moveend',schedulePOIs);setTimeout(()=>{if(!ready&&mode==='map'&&!photoBusy)status('Map still loading. External tile services may be unavailable.')},14000)}
 function modal(on){$('modalBackdrop').hidden=!on;if(on)$('modalStatus').textContent=''}
@@ -348,9 +354,40 @@ function configureCamera(v){
  window.addEventListener('blur',()=>{safariGesture=false;lastSafariScale=1;});
  v.camera.moveEnd.addEventListener(()=>{if(mode!=='photo')return;const p=v.camera.positionCartographic;if(p)$('locationPill').textContent=Cesium.Math.toDegrees(p.latitude).toFixed(4)+'° N · '+Math.abs(Cesium.Math.toDegrees(p.longitude)).toFixed(4)+'° W';});
 }
+let oamEnabled=false,oamCesiumLayer=null,openGeoWorldTileset=null;
+function setOAM(enabled){
+ oamEnabled=!!enabled;
+ const button=$('oamToggle');if(button){button.classList.toggle('on',oamEnabled);button.setAttribute('aria-checked',String(oamEnabled))}
+ if(map&&map.getLayer('oam-imagery-layer'))map.setLayoutProperty('oam-imagery-layer','visibility',oamEnabled&&mode==='map'?'visible':'none');
+ if(viewer){
+  if(oamEnabled){
+   viewer.scene.globe.show=true;
+   if(!oamCesiumLayer){oamCesiumLayer=viewer.imageryLayers.addImageryProvider(new Cesium.UrlTemplateImageryProvider({url:'https://global.imagery.hotosm.org/{z}/{x}/{y}.png',maximumLevel:19,credit:'Imagery © OpenAerialMap contributors · HOTOSM'}));}
+   oamCesiumLayer.show=true;
+  }else if(oamCesiumLayer){oamCesiumLayer.show=false;viewer.scene.globe.show=false;}
+  viewer.scene.requestRender();
+ }
+ const state=oamEnabled?'OpenAerialMap overlay enabled. Imagery availability and capture dates vary by location.':'OpenAerialMap overlay disabled.';
+ if($('oamStatus'))$('oamStatus').textContent=state;
+}
+async function loadOpenGeoWorld(){
+ const input=$('openGeoWorldUrl'),url=(input?.value||'').trim();
+ if(!url){$('openGeoWorldStatus').textContent='Paste a public HTTPS 3D Tiles tileset URL exported or hosted from OpenGeoWorld.';return}
+ if(!/^https:\/\//i.test(url)){ $('openGeoWorldStatus').textContent='Use a public HTTPS URL. Local file paths are not supported here.';return}
+ try{
+  await loadCesium();
+  if(!viewer){$('openGeoWorldStatus').textContent='Launch photorealistic 3D mode first. Then load the exported tileset.';return}
+  $('openGeoWorldLoad').disabled=true;$('openGeoWorldStatus').textContent='Loading external 3D Tiles…';
+  const next=await Cesium.Cesium3DTileset.fromUrl(url,{maximumScreenSpaceError:currentGraphics().sse});
+  if(openGeoWorldTileset)viewer.scene.primitives.remove(openGeoWorldTileset);
+  openGeoWorldTileset=next;viewer.scene.primitives.add(next);viewer.scene.requestRender();
+  $('openGeoWorldStatus').textContent='OpenGeoWorld 3D Tiles loaded. Source attribution and export licence remain the data provider’s responsibility.';
+ }catch(e){$('openGeoWorldStatus').textContent='Could not load tileset: '+(e?.message||'Check URL, CORS and 3D Tiles format.');}
+ finally{$('openGeoWorldLoad').disabled=false}
+}
 async function photo(provided){if(photoBusy)return;const token=typeof provided==='string'?provided:$('ionToken').value.trim();if(!token){$('modalStatus').textContent='Enter a scoped Cesium ion token.';return}photoBusy=true;$('startCesium').disabled=true;$('modalStatus').textContent='Connecting to photo-textured 3D tiles…';chip('CONNECTING PHOTO 3D');try{await loadCesium();Cesium.Ion.defaultAccessToken=token;if(!viewer){$('cesium').hidden=false;viewer=new Cesium.Viewer('cesium',{globe:new Cesium.Globe(Cesium.Ellipsoid.WGS84),baseLayer:false,animation:false,timeline:false,geocoder:false,homeButton:false,navigationHelpButton:false,sceneModePicker:false,baseLayerPicker:false,fullscreenButton:false,infoBox:false,selectionIndicator:false,requestRenderMode:false,scene3DOnly:true,shadows:false});viewer.scene.globe.show=false;configureCamera(viewer);wirePhotoLabels(viewer);startQualityMonitor(viewer);applyGraphics();}
 if(tiles){viewer.scene.primitives.remove(tiles);tiles=null}tiles=await Cesium.createGooglePhotorealistic3DTileset({maximumScreenSpaceError:currentGraphics().sse,cacheBytes:currentGraphics().cache*1048576,maximumCacheOverflowBytes:currentGraphics().overflow*1048576});viewer.scene.primitives.add(tiles);applyGraphics();$('map').hidden=true;$('cesium').hidden=false;mode='photo';$('standardMode').classList.remove('selected');$('photorealMode').classList.add('selected');$('dataNotice').textContent='Real photo-textured 3D tiles. Provider coverage, quota and licensing apply.';chip('PHOTO 3D ACTIVE');status('Streaming photorealistic tiles.');$('ionToken').value='';modal(false);viewer.useDefaultRenderLoop=true;viewer.resize();jump(active);applyNight();schedulePOIs()}catch(e){$('cesium').hidden=true;$('map').hidden=false;$('modalStatus').textContent='Photorealistic mode unavailable: '+e.message;chip('PHOTO 3D UNAVAILABLE');status('Photorealistic mode could not start. Standard map remains available.');modal(true);$('modalStatus').textContent='Photorealistic mode unavailable. Check token permissions, allowed URLs and quota.';}finally{photoBusy=false;$('startCesium').disabled=false}}
-function standard(){if(viewLighting!=='day'){viewLighting='day';applyNight();}if(viewer){viewer.camera.cancelFlight();viewer.useDefaultRenderLoop=false;}mode='map';$('map').hidden=false;$('cesium').hidden=true;$('standardMode').classList.add('selected');$('photorealMode').classList.remove('selected');$('dataNotice').textContent='Mapped 3D footprints. Heights may be estimated.';chip(ready?'3D MAP READY':'STARTING MAP');map?.resize();jump(active);applyNight();schedulePOIs()}
+function standard(){if(map&&map.getLayer('oam-imagery-layer'))map.setLayoutProperty('oam-imagery-layer','visibility',oamEnabled?'visible':'none');if(viewLighting!=='day'){viewLighting='day';applyNight();}if(viewer){viewer.camera.cancelFlight();viewer.useDefaultRenderLoop=false;}mode='map';$('map').hidden=false;$('cesium').hidden=true;$('standardMode').classList.add('selected');$('photorealMode').classList.remove('selected');$('dataNotice').textContent='Mapped 3D footprints. Heights may be estimated.';chip(ready?'3D MAP READY':'STARTING MAP');map?.resize();jump(active);applyNight();schedulePOIs()}
 function buildCatalog(){const root=$('destinations');const state=$('regionFilter').value;root.replaceChildren();const groups={'California':['downtown','longbeach','santamonica','irvine','county','sf','goldengate','sd','sddown','sdcoast','sdbay','california'],...destinationGroups};for(const [group,keys] of Object.entries(groups)){if(state!=='all'&&state!==group)continue;const section=document.createElement('details');section.className='region-group';section.open=state!=='all'||group==='California';const title=document.createElement('summary');title.textContent=group+' · '+keys.length;section.append(title);for(const key of keys){const b=document.createElement('button');b.className='destination'+(key===active?' active':'');b.dataset.place=key;b.textContent=places[key][0];b.onclick=()=>jump(key);section.append(b)}root.append(section)}}
 $('regionFilter').onchange=buildCatalog;buildCatalog();
 document.querySelectorAll('[data-place]').forEach(el=>el.onclick=()=>jump(el.dataset.place));$('search').oninput=()=>{const q=$('search').value.toLowerCase().trim(),r=$('searchResults');r.replaceChildren();r.hidden=!q;if(!q)return;for(const [k,p] of Object.entries(places).filter(([,v])=>v[0].toLowerCase().includes(q))){const b=document.createElement('button');b.textContent=p[0];b.onclick=()=>{jump(k);r.hidden=true;$('search').value=p[0]};r.append(b)}if(!r.children.length)r.textContent='No featured destination matches.'};
@@ -378,7 +415,7 @@ window.visualViewport?.addEventListener('scroll',syncViewport);
 window.addEventListener('orientationchange',syncViewport);
 window.addEventListener('pageshow',syncViewport);
 syncViewport();applyGraphics();
-$('highwayLabels').onclick=()=>{roadsEnabled=!roadsEnabled;toggle('highwayLabels',roadsEnabled);++roadGeneration;roadAbort?.abort();clearTimeout(roadTimer);clearRoads();roadKey='';if(roadsEnabled)scheduleRoads();else roadStatus('')};
+$('oamToggle').onclick=()=>setOAM(!oamEnabled);$('openGeoWorldLoad').onclick=loadOpenGeoWorld;$('highwayLabels').onclick=()=>{roadsEnabled=!roadsEnabled;toggle('highwayLabels',roadsEnabled);++roadGeneration;roadAbort?.abort();clearTimeout(roadTimer);clearRoads();roadKey='';if(roadsEnabled)scheduleRoads();else roadStatus('')};
 $('landmarkLabels').onclick=()=>{labelsEnabled=!labelsEnabled;toggle('landmarkLabels',labelsEnabled);if(!labelsEnabled){++poiGeneration;poiAbort?.abort()}updateLabels();if(labelsEnabled)schedulePOIs()};
 document.querySelectorAll('[data-lighting]').forEach(b=>b.onclick=()=>{viewLighting=b.dataset.lighting;applyNight()});$('stargaze').onclick=startStargazing;syncLighting();
 $('openPanel').onclick=()=>showPanel(!$('panel').classList.contains('open'));$('closePanel').onclick=()=>{showPanel(false);$('openPanel').focus({preventScroll:true})};$('perspective').onclick=()=>{tilted=!tilted;toggle('perspective',tilted);if(mode==='map')map?.easeTo({pitch:tilted?62:0,bearing:tilted?-28:0});else if(viewer){viewer.camera.cancelFlight();viewer.camera.setView({orientation:{heading:viewer.camera.heading,pitch:tilted?-.8:-Math.PI/2,roll:0}})}};
