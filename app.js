@@ -60,7 +60,7 @@ function scheduleRoads(){
     for(const id of ['route-reference-labels','major-road-name-labels','street-name-labels']){
       if(map.getLayer(id))map.setLayoutProperty(id,'visibility',visible);
     }
-    roadStatus(visible==='visible'?'Highway numbers and road names · OpenStreetMap':'');
+    roadStatus(visible==='visible'?(map.getLayer('route-reference-labels')?'Road label layer enabled · OpenStreetMap':'Road label layer unavailable'):'');
     return;
   }
   roadTimer=setTimeout(loadRoads,850);
@@ -68,8 +68,8 @@ function scheduleRoads(){
 function roadView(){
  const p=viewCenter();if(!p)return null;
  const altitude=mode==='photo'&&viewer?Math.max(0,viewer.camera.positionCartographic.height):map?40075016/Math.pow(2,map.getZoom()):0;
- if(altitude>180000||!p.range)return null;
- const radius=Math.max(1800,Math.min(15000,Math.max(p.range,altitude*0.35)));
+ if(altitude>180000)return null;
+ const radius=Math.max(1800,Math.min(15000,Math.max(p.range||0,altitude*0.35)));
  return {...p,radius};
 }
 function routeStyle(ref){return /^I\s*[- ]?\d/i.test(ref)?'#1854a3':/^US\s*[- ]?\d/i.test(ref)?'#f5f5ef':'#276744'}
@@ -83,7 +83,7 @@ function drawRoads(items){
   }else if(mode==='photo'&&viewer){
     if(!roadLabels){roadLabels=new Cesium.LabelCollection({scene:viewer.scene});viewer.scene.primitives.add(roadLabels)}
     for(const p of items){
-      let height=0;try{const h=viewer.scene.globe.getHeight(Cesium.Cartographic.fromDegrees(p.lon,p.lat));if(Number.isFinite(h))height=h;}catch(_){}
+      let height=0;try{const cart=Cesium.Cartographic.fromDegrees(p.lon,p.lat);const h=viewer.scene.sampleHeightSupported?viewer.scene.sampleHeight(cart):viewer.scene.globe.getHeight(cart);if(Number.isFinite(h))height=h;}catch(_){}
       const color=routeStyle(p.ref);
       roadLabels.add({position:Cesium.Cartesian3.fromDegrees(p.lon,p.lat,height+18),text:p.ref,font:'bold 15px sans-serif',fillColor:color==='#f5f5ef'?Cesium.Color.BLACK:Cesium.Color.WHITE,showBackground:true,backgroundColor:Cesium.Color.fromCssColorString(color),backgroundPadding:new Cesium.Cartesian2(7,4),disableDepthTestDistance:Number.POSITIVE_INFINITY,scaleByDistance:new Cesium.NearFarScalar(200,1,40000,.65),distanceDisplayCondition:new Cesium.DistanceDisplayCondition(0,85000)});
     }
@@ -91,9 +91,9 @@ function drawRoads(items){
   }
 }
 function parseRoads(elements,center){
- const points=[],spacing=Math.max(450,center.radius/5),used=new Set();
+ const points=[],spacing=Math.max(180,center.radius/12),used=new Set();
  for(const e of elements){
- const ref=e.tags?.ref;if(!ref||!e.geometry?.length)continue;
+ const ref=e.tags?.ref||e.tags?.name;if(!ref||!e.geometry?.length)continue;
  for(const part of ref.split(';').map(v=>v.trim()).filter(Boolean).slice(0,3)){
  for(const g of e.geometry){
  if(!Number.isFinite(g.lon)||!Number.isFinite(g.lat))continue;
@@ -103,17 +103,17 @@ function parseRoads(elements,center){
  }
  }
  }
- return points.sort((a,b)=>a.priority-b.priority||a.dist-b.dist).slice(0,60);
+ return points.sort((a,b)=>a.priority-b.priority||a.dist-b.dist).slice(0,140);
 }
 async function loadRoads(){
  if(!roadsEnabled||nightEnabled){clearRoads();return}
  const p=roadView();if(!p){clearRoads();roadStatus('Zoom closer to see route numbers.');return}
  const key=mode+':'+Math.round(p.lon*100)+':'+Math.round(p.lat*100)+':'+Math.round(p.radius/2000);
  if(key===roadKey&&roadCache.has(key)){drawRoads(roadCache.get(key));return}
- roadKey=key;const id=++roadGeneration;roadAbort?.abort();clearRoads();
+ roadKey=key;const id=++roadGeneration;roadAbort?.abort();
  if(roadCache.has(key)){drawRoads(roadCache.get(key));roadStatus('Highway numbers · OpenStreetMap');return}
  roadAbort=new AbortController();const ctrl=roadAbort,t=setTimeout(()=>ctrl.abort(),12000);
- const query='[out:json][timeout:15];way(around:'+Math.round(p.radius)+','+p.lat.toFixed(5)+','+p.lon.toFixed(5)+')["highway"~"^(motorway|trunk|primary|secondary)$"]["ref"];out geom;';
+ const query='[out:json][timeout:15];way(around:'+Math.round(p.radius)+','+p.lat.toFixed(5)+','+p.lon.toFixed(5)+')["highway"~"^(motorway|trunk|primary|secondary|tertiary)$"]["ref"];out geom;';
  roadStatus('Loading highway numbers…');
  try{let j=null,lastError=null;for(const endpoint of ['https://overpass-api.de/api/interpreter','https://overpass.private.coffee/api/interpreter']){try{const response=await fetch(endpoint,{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded;charset=UTF-8'},body:new URLSearchParams({data:query}),signal:ctrl.signal});if(!response.ok)throw Error('HTTP '+response.status);const data=await response.json();if(!Array.isArray(data.elements)||data.remark)throw Error('Incomplete Overpass response');j=data;break}catch(err){lastError=err;if(ctrl.signal.aborted)throw err}}if(!j)throw lastError||Error('Road service unavailable');if(id!==roadGeneration||!roadsEnabled||nightEnabled)return;const items=parseRoads(j.elements,p);roadCache.set(key,items);if(roadCache.size>24)roadCache.delete(roadCache.keys().next().value);drawRoads(items);roadStatus(items.length?items.length+' route labels · OpenStreetMap':'No numbered roads in this view. Zoom closer or move along a highway.');}
  catch(_){if(id===roadGeneration){roadKey='';roadStatus('Road data unavailable. Try again in a moment.')}}finally{clearTimeout(t)}
@@ -270,14 +270,14 @@ map.on('error',e=>{console.warn(e.error||e);if(!ready&&mode==='map'&&!photoBusy)
 map.once('load',()=>{try{const style=map.getStyle();const first=style.layers.find(l=>l.type==='symbol')?.id;const source=Object.keys(style.sources).find(k=>k==='openmaptiles')||Object.keys(style.sources).find(k=>style.sources[k].type==='vector');
 if(source){for(const l of style.layers.filter(l=>l.type==='fill-extrusion'&&l['source-layer']==='building'))map.setLayoutProperty(l.id,'visibility','none');
 map.addLayer({id:'socal-buildings',type:'fill-extrusion',source,'source-layer':'building',minzoom:13,paint:{'fill-extrusion-color':['interpolate',['linear'],['to-number',['get','render_height'],8],0,'#d8c9af',30,'#aebcc4',120,'#849bad',300,'#c4cdd2'],'fill-extrusion-height':['max',0,['to-number',['get','render_height'],['to-number',['get','height'],7]]],'fill-extrusion-base':['max',0,['to-number',['get','render_min_height'],0]],'fill-extrusion-opacity':0.95}},first);
- const fontStack=style.layers.find(l=>l.type==='symbol'&&l.layout?.['text-font'])?.layout['text-font']||['Noto Sans Regular'];
+ const fontStack=['Noto Sans Regular'];
  const labelVisibility=roadsEnabled&&!nightEnabled?'visible':'none';
  // OpenMapTiles stores road geometry and route/name attributes in transportation_name.
  // Add layers directly against that source layer. Do not infer its existence from
  // the current style's rendered layers.
- map.addLayer({id:'route-reference-labels',type:'symbol',source,'source-layer':'transportation_name',minzoom:7,maxzoom:18,
+ map.addLayer({id:'route-reference-labels',type:'symbol',source,'source-layer':'transportation_name',minzoom:6,
   filter:['all',['has','ref'],['!=',['get','ref'],'' ],['in',['get','class'],['literal',['motorway','trunk','primary','secondary','tertiary']]]],
-  layout:{'symbol-placement':'line','symbol-spacing':650,'text-field':['to-string',['get','ref']],'text-font':fontStack,'text-size':['interpolate',['linear'],['zoom'],7,11,10,12,14,14,17,15],'text-keep-upright':true,'text-rotation-alignment':'map','text-pitch-alignment':'viewport','text-max-angle':45,'text-padding':2,'text-allow-overlap':true,'text-ignore-placement':true,'visibility':labelVisibility},
+  layout:{'symbol-placement':'line','symbol-spacing':220,'text-field':['to-string',['get','ref']],'text-font':fontStack,'text-size':['interpolate',['linear'],['zoom'],6,12,10,14,14,16,17,17],'text-keep-upright':true,'text-rotation-alignment':'map','text-pitch-alignment':'viewport','text-max-angle':45,'text-padding':2,'text-allow-overlap':true,'text-ignore-placement':true,'visibility':labelVisibility},
   paint:{'text-color':'#fff','text-halo-color':'#14232d','text-halo-width':3,'text-halo-blur':0.25}});
  map.addLayer({id:'major-road-name-labels',type:'symbol',source,'source-layer':'transportation_name',minzoom:13.5,maxzoom:19,
   filter:['all',['has','name'],['!=',['get','name'],'' ],['in',['get','class'],['literal',['motorway','trunk','primary','secondary']]]],
