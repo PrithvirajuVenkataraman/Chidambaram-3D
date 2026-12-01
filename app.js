@@ -53,7 +53,16 @@ function viewCenter(){
 let roadsEnabled=true,roadLabels=null,roadTimer,roadAbort,roadGeneration=0,roadKey='',roadCache=new Map(),roadMarkers=[];
 function roadStatus(text){$('roadStatus').textContent=text}
 function clearRoads(){if(roadLabels)roadLabels.removeAll();for(const m of roadMarkers)m.remove();roadMarkers=[]}
-function scheduleRoads(){clearTimeout(roadTimer);roadTimer=setTimeout(loadRoads,850)}
+function scheduleRoads(){
+  clearTimeout(roadTimer);
+  if(mode==='map'&&map&&ready){
+    const layer=map.getLayer('route-reference-labels');
+    if(layer)map.setLayoutProperty('route-reference-labels','visibility',roadsEnabled&&!nightEnabled?'visible':'none');
+    roadStatus(roadsEnabled&&!nightEnabled?'Route numbers follow major highway lines · OpenStreetMap':'');
+    return;
+  }
+  roadTimer=setTimeout(loadRoads,850);
+}
 function roadView(){
  const p=viewCenter();if(!p)return null;
  const altitude=mode==='photo'&&viewer?Math.max(0,viewer.camera.positionCartographic.height):map?40075016/Math.pow(2,map.getZoom()):0;
@@ -63,18 +72,20 @@ function roadView(){
 }
 function routeStyle(ref){return /^I\s*[- ]?\d/i.test(ref)?'#1854a3':/^US\s*[- ]?\d/i.test(ref)?'#f5f5ef':'#276744'}
 function drawRoads(items){
- clearRoads();if(!roadsEnabled||nightEnabled)return;
- if(mode==='map'&&map&&ready){
- for(const p of items){const el=document.createElement('span');el.className='route-shield';el.textContent=p.ref;el.style.background=routeStyle(p.ref);if(el.style.background==='rgb(245, 245, 239)')el.style.color='#15222a';roadMarkers.push(new maplibregl.Marker({element:el,anchor:'center'}).setLngLat([p.lon,p.lat]).addTo(map))}
- }else if(mode==='photo'&&viewer){
- if(!roadLabels){roadLabels=new Cesium.LabelCollection({scene:viewer.scene});viewer.scene.primitives.add(roadLabels)}
- for(const p of items){
- let height=0;try{const h=viewer.scene.globe.getHeight(Cesium.Cartographic.fromDegrees(p.lon,p.lat));if(Number.isFinite(h))height=h;}catch(_){} 
- const color=routeStyle(p.ref);
- roadLabels.add({position:Cesium.Cartesian3.fromDegrees(p.lon,p.lat,height+18),text:p.ref,font:'bold 15px sans-serif',fillColor:color==='#f5f5ef'?Cesium.Color.BLACK:Cesium.Color.WHITE,showBackground:true,backgroundColor:Cesium.Color.fromCssColorString(color),backgroundPadding:new Cesium.Cartesian2(7,4),disableDepthTestDistance:Number.POSITIVE_INFINITY,scaleByDistance:new Cesium.NearFarScalar(200,1,40000,.65),distanceDisplayCondition:new Cesium.DistanceDisplayCondition(0,85000)});
- }
- viewer.scene.requestRender();
- }
+  clearRoads();if(!roadsEnabled||nightEnabled)return;
+  if(mode==='map'&&map&&ready){
+    const layer=map.getLayer('route-reference-labels');
+    if(layer)map.setLayoutProperty('route-reference-labels','visibility','visible');
+    roadStatus('Route numbers follow major highway lines · OpenStreetMap');
+  }else if(mode==='photo'&&viewer){
+    if(!roadLabels){roadLabels=new Cesium.LabelCollection({scene:viewer.scene});viewer.scene.primitives.add(roadLabels)}
+    for(const p of items){
+      let height=0;try{const h=viewer.scene.globe.getHeight(Cesium.Cartographic.fromDegrees(p.lon,p.lat));if(Number.isFinite(h))height=h;}catch(_){}
+      const color=routeStyle(p.ref);
+      roadLabels.add({position:Cesium.Cartesian3.fromDegrees(p.lon,p.lat,height+18),text:p.ref,font:'bold 15px sans-serif',fillColor:color==='#f5f5ef'?Cesium.Color.BLACK:Cesium.Color.WHITE,showBackground:true,backgroundColor:Cesium.Color.fromCssColorString(color),backgroundPadding:new Cesium.Cartesian2(7,4),disableDepthTestDistance:Number.POSITIVE_INFINITY,scaleByDistance:new Cesium.NearFarScalar(200,1,40000,.65),distanceDisplayCondition:new Cesium.DistanceDisplayCondition(0,85000)});
+    }
+    viewer.scene.requestRender();
+  }
 }
 function parseRoads(elements,center){
  const points=[],spacing=Math.max(450,center.radius/5),used=new Set();
@@ -255,7 +266,14 @@ try{map=new maplibregl.Map({container:'map',style:'https://tiles.openfreemap.org
 map.on('error',e=>{console.warn(e.error||e);if(!ready&&mode==='map'&&!photoBusy)status('Map tiles delayed. Check the connection.')});
 map.once('load',()=>{try{const style=map.getStyle();const first=style.layers.find(l=>l.type==='symbol')?.id;const source=Object.keys(style.sources).find(k=>k==='openmaptiles')||Object.keys(style.sources).find(k=>style.sources[k].type==='vector');
 if(source){for(const l of style.layers.filter(l=>l.type==='fill-extrusion'&&l['source-layer']==='building'))map.setLayoutProperty(l.id,'visibility','none');
-map.addLayer({id:'socal-buildings',type:'fill-extrusion',source,'source-layer':'building',minzoom:13,paint:{'fill-extrusion-color':['interpolate',['linear'],['to-number',['get','render_height'],8],0,'#d8c9af',30,'#aebcc4',120,'#849bad',300,'#c4cdd2'],'fill-extrusion-height':['max',0,['to-number',['get','render_height'],['to-number',['get','height'],7]]],'fill-extrusion-base':['max',0,['to-number',['get','render_min_height'],0]],'fill-extrusion-opacity':0.95}},first)}
+map.addLayer({id:'socal-buildings',type:'fill-extrusion',source,'source-layer':'building',minzoom:13,paint:{'fill-extrusion-color':['interpolate',['linear'],['to-number',['get','render_height'],8],0,'#d8c9af',30,'#aebcc4',120,'#849bad',300,'#c4cdd2'],'fill-extrusion-height':['max',0,['to-number',['get','render_height'],['to-number',['get','height'],7]]],'fill-extrusion-base':['max',0,['to-number',['get','render_min_height'],0]],'fill-extrusion-opacity':0.95}},first);
+ const nameLayer=style.layers.some(l=>l['source-layer']==='transportation_name')?'transportation_name':style.layers.some(l=>l['source-layer']==='transportation')?'transportation':null;
+ if(nameLayer){
+  map.addLayer({id:'route-reference-labels',type:'symbol',source,'source-layer':nameLayer,minzoom:6.5,maxzoom:18,
+   filter:['all',['has','ref'],['!=',['get','ref'],'' ],['in',['get','class'],['literal',['motorway','trunk','primary','secondary']]]],
+   layout:{'symbol-placement':'line','symbol-spacing':850,'text-field':['to-string',['get','ref']],'text-font':['Open Sans Bold'],'text-size':['interpolate',['linear'],['zoom'],6.5,10,10,11,14,13,17,14],'text-keep-upright':true,'text-rotation-alignment':'map','text-pitch-alignment':'viewport','text-max-angle':35,'text-padding':3,'text-allow-overlap':false,'text-ignore-placement':false,'visibility':roadsEnabled&&!nightEnabled?'visible':'none'},
+   paint:{'text-color':'#fff','text-halo-color':'#17232c','text-halo-width':2.5,'text-halo-blur':0.3}});
+ }}
 ready=true;if(mode==='map'&&!photoBusy){chip('3D MAP READY');status('Map ready. Building geometry is based on mapped footprints; heights may be estimated.');}schedulePOIs();}catch(e){status('Map overlay failed: '+e.message);console.error(e)}});
 map.on('move',()=>{const c=map.getCenter();$('locationPill').textContent=c.lat.toFixed(4)+'° N · '+Math.abs(c.lng).toFixed(4)+'° W'});map.on('moveend',schedulePOIs);setTimeout(()=>{if(!ready&&mode==='map'&&!photoBusy)status('Map still loading. External tile services may be unavailable.')},14000)}
 function modal(on){$('modalBackdrop').hidden=!on;if(on)$('modalStatus').textContent=''}
