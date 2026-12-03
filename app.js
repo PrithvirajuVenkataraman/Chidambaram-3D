@@ -387,11 +387,11 @@ function simulatedNightShader(){
  return nightShader;
 }
 async function applyNight(){clearRoads();++roadGeneration;roadAbort?.abort();roadKey='';
- const epoch=++nightEpoch;nightEnabled=viewLighting==='satellite';syncLighting();
+ ++nightEpoch;nightEnabled=false;if(!['day','night3d','stargaze'].includes(viewLighting))viewLighting='day';syncLighting();
  if(!viewer||mode!=='photo'){if(viewLighting!=='day'){viewLighting='day';nightEnabled=false;syncLighting();status('Open photorealistic mode first.')}return;}
  const v=viewer,g=v.scene.globe;
  setParkSky(viewLighting==='stargaze');
- if(viewLighting!=='satellite'){
+ {
    nightBusy=false;if(nightLayer)nightLayer.show=false;g.show=false;if(tiles)tiles.show=true;
    if(dayCamera){v.camera.cancelFlight();v.camera.setView(dayCamera);dayCamera=null;}
    try{if(tiles)tiles.customShader=viewLighting==='stargaze'?parkNightShader():viewLighting==='night3d'?simulatedNightShader():undefined;}
@@ -402,18 +402,6 @@ async function applyNight(){clearRoads();++roadGeneration;roadAbort?.abort();roa
    $('dataNotice').textContent=viewLighting==='stargaze'?'Astronomical sky-map background with simulated terrain lighting. Not a live or date-calibrated sky observation.':viewLighting==='night3d'?'Original photo-textured buildings, with artistic nighttime shading and procedural facade lights. Not actual nighttime photography.':'';
    v.scene.requestRender();schedulePOIs();return;
  }
- nightBusy=true;status('Loading NASA Earth at Night imagery…');
- try{
-   if(!nightProvider)nightProvider=await Cesium.IonImageryProvider.fromAssetId(3812);
-   if(epoch!==nightEpoch||viewLighting!=='satellite'||mode!=='photo')return;
-   if(!nightLayer)nightLayer=v.imageryLayers.addImageryProvider(nightProvider);
-   const center=viewCenter();dayCamera={destination:Cesium.Cartesian3.clone(v.camera.positionWC),orientation:{direction:Cesium.Cartesian3.clone(v.camera.directionWC),up:Cesium.Cartesian3.clone(v.camera.upWC)}};
-   const lon=center?.lon??places[active][1],lat=center?.lat??places[active][2],alt=Math.max(35000,Math.min(1500000,v.camera.positionCartographic.height));
-   if(tiles){tiles.customShader=undefined;tiles.show=false;}g.show=true;g.enableLighting=false;nightLayer.show=true;
-   v.camera.cancelFlight();v.camera.flyTo({destination:Cesium.Cartesian3.fromDegrees(lon,lat,alt),orientation:{heading:0,pitch:-Math.PI/2,roll:0},duration:.8});
-   if(photoLabels)photoLabels.show=false;chip('SATELLITE NIGHT');status('NASA Black Marble · regional satellite night lights.');$('dataNotice').textContent='Real nighttime satellite imagery, not individual 3D buildings.';v.scene.requestRender();
- }catch(e){if(epoch!==nightEpoch)return;viewLighting='day';nightEnabled=false;syncLighting();g.show=false;if(tiles){tiles.show=true;tiles.customShader=undefined;}status('Satellite Night unavailable. Check access to asset 3812.');}
- finally{if(epoch===nightEpoch)nightBusy=false;}
 }
 function wirePhotoLabels(v){v.scene.preRender.addEventListener(()=>resolveLabelCollisions(v));v.camera.moveStart.addEventListener(()=>{sceneMoving=true;sceneStageReady=false;sceneStageEpoch++;clearTimeout(roadTimer);clearTimeout(poiTimer);roadAbort?.abort();poiAbort?.abort();trafficAbort?.abort();silenceTraffic();});v.camera.moveEnd.addEventListener(()=>{sceneMoving=false;schedulePOIs();});const handler=new Cesium.ScreenSpaceEventHandler(v.scene.canvas);handler.setInputAction(m=>{const picked=v.scene.pick(m.position);if(picked?.id?.name&&Number.isFinite(picked.id.lon))goPOI(picked.id)},Cesium.ScreenSpaceEventType.LEFT_CLICK)}
 
