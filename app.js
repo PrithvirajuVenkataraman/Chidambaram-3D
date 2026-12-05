@@ -211,8 +211,8 @@ const trafficAssetRoot='https://raw.githubusercontent.com/KhronosGroup/glTF-Samp
 const trafficCarModel=trafficAssetRoot+'CarConcept/glTF-Binary/CarConcept.glb';
 const trafficTruckModel=trafficAssetRoot+'CesiumMilkTruck/glTF-Binary/CesiumMilkTruck.glb';
 let trafficViewer=null,trafficSource=null,trafficAbort=null,trafficKey='',trafficEpoch=0,trafficCars=[],trafficLast=0,trafficCheck=0;
-let trafficCenter=null,trafficPending=false,trafficGraph=new Map(),trafficAudioTick=0;
-function clearTraffic(){trafficCenter=null;trafficPending=false;trafficGraph.clear();silenceTraffic();trafficEpoch++;trafficAbort?.abort();trafficAbort=null;trafficKey='';trafficCars=[];if(trafficSource)trafficSource.entities.removeAll();}
+let trafficCenter=null,trafficPending=false,trafficGraph=new Map();
+function clearTraffic(){trafficCenter=null;trafficPending=false;trafficGraph.clear();trafficEpoch++;trafficAbort?.abort();trafficAbort=null;trafficKey='';trafficCars=[];if(trafficSource)trafficSource.entities.removeAll();}
 function trafficArea(v){if(mode!=='photo'||photoWarming||photoBusy||nightEnabled||document.hidden||v.camera.positionCartographic.height>1800)return null;const c=v.camera.positionCartographic;return {lon:Cesium.Math.toDegrees(c.longitude),lat:Cesium.Math.toDegrees(c.latitude)};}
 async function loadTraffic(v,p,key){
  trafficPending=true;const epoch=++trafficEpoch;trafficAbort?.abort();const ctrl=new AbortController();trafficAbort=ctrl;trafficKey=key;
@@ -233,7 +233,7 @@ async function loadTraffic(v,p,key){
  const roads=results.flatMap(r=>r.status==='fulfilled'?r.value:[]);if(!roads.length){trafficKey='';return;}
  const cos=Math.cos(p.lat*Math.PI/180),dist=(a,b)=>Math.hypot((a[0]-b[0])*111320*cos,(a[1]-b[1])*111320);
  const candidates=[];for(const {line,pr} of roads){let length=0;const cumulative=[0];for(let i=1;i<line.length;i++){length+=dist(line[i-1],line[i]);cumulative.push(length);}if(length<15)continue;const near=Math.min(...line.map(a=>dist(a,[p.lon,p.lat])));if(near<650)candidates.push({line,pr,length,cumulative,near});}
- candidates.sort((a,b)=>a.near-b.near);trafficCenter=p;trafficGraph=new Map();const nodeKey=a=>Math.round(a[0]*100000)+':'+Math.round(a[1]*100000);for(const road of candidates){for(const reverse of [false,true]){if(reverse&&Number(road.pr.oneway)===1||!reverse&&Number(road.pr.oneway)===-1)continue;const line=reverse?[...road.line].reverse():road.line,cumulative=reverse?road.cumulative.map((_,i)=>road.length-road.cumulative[road.cumulative.length-1-i]):road.cumulative;const edge={...road,line,cumulative};const k=nodeKey(line[0]);if(!trafficGraph.has(k))trafficGraph.set(k,[]);trafficGraph.get(k).push(edge);}}for(const car of [...trafficCars]){if(car.lon!==undefined&&dist([car.lon,car.lat],[p.lon,p.lat])>850){removeTrafficVoice(car);trafficSource.entities.remove(car.entity);trafficCars.splice(trafficCars.indexOf(car),1);}}
+ candidates.sort((a,b)=>a.near-b.near);trafficCenter=p;trafficGraph=new Map();const nodeKey=a=>Math.round(a[0]*100000)+':'+Math.round(a[1]*100000);for(const road of candidates){for(const reverse of [false,true]){if(reverse&&Number(road.pr.oneway)===1||!reverse&&Number(road.pr.oneway)===-1)continue;const line=reverse?[...road.line].reverse():road.line,cumulative=reverse?road.cumulative.map((_,i)=>road.length-road.cumulative[road.cumulative.length-1-i]):road.cumulative;const edge={...road,line,cumulative};const k=nodeKey(line[0]);if(!trafficGraph.has(k))trafficGraph.set(k,[]);trafficGraph.get(k).push(edge);}}for(const car of [...trafficCars]){if(car.lon!==undefined&&dist([car.lon,car.lat],[p.lon,p.lat])>850){trafficSource.entities.remove(car.entity);trafficCars.splice(trafficCars.indexOf(car),1);}}
  const limit=sceneFPS<18?2:matchMedia('(pointer:coarse)').matches?6:12;
  for(const road of candidates){if(epoch!==trafficEpoch||ctrl.signal.aborted)break;if(trafficCars.length>=limit)break;if(trafficCars.some(c=>c.road.line===road.line||dist(c.road.line[0],road.line[0])<12))continue;if(Number(road.pr.oneway)===-1)continue;
  const truck=trafficCars.length%5===4,car={road,d:road.length*(.15+Math.random()*.7),speed:/motorway|trunk/.test(road.pr.class)?23:9+Math.random()*5,truck,position:new Cesium.Cartesian3(),orientation:new Cesium.Quaternion(),height:null};
@@ -245,52 +245,12 @@ async function loadTraffic(v,p,key){
  }catch(e){console.warn('Traffic loading failed',e);if(epoch===trafficEpoch)trafficKey='';}finally{clearTimeout(timer);if(epoch===trafficEpoch)trafficPending=false;}
 }
 
-let trafficAudio=null,trafficMaster=null,trafficNoise=null,trafficVoices=new Map(),trafficMuted=false;
-function unlockTrafficAudio(){
- if(trafficMuted)return;
- try{
- if(!trafficAudio){const AC=window.AudioContext||window.webkitAudioContext;if(!AC)return;trafficAudio=new AC();trafficMaster=trafficAudio.createGain();trafficMaster.gain.value=.75;const limiter=trafficAudio.createDynamicsCompressor();trafficMaster.connect(limiter);limiter.connect(trafficAudio.destination);
- trafficNoise=trafficAudio.createBuffer(1,trafficAudio.sampleRate*2,trafficAudio.sampleRate);const data=trafficNoise.getChannelData(0);let last=0;for(let i=0;i<data.length;i++){last=.86*last+.14*(Math.random()*2-1);data[i]=last;}}
- if(trafficAudio.state!=='running'){trafficAudio.resume().catch(e=>console.warn('Audio resume blocked',e));const unlock=trafficAudio.createBufferSource();unlock.buffer=trafficAudio.createBuffer(1,1,trafficAudio.sampleRate);unlock.connect(trafficAudio.destination);unlock.start();unlock.onended=()=>unlock.disconnect();}
- }catch(e){console.warn('Traffic audio unavailable',e);}
-}
-document.addEventListener('pointerdown',unlockTrafficAudio,{passive:true,capture:true});document.addEventListener('pointerup',unlockTrafficAudio,{passive:true,capture:true});document.addEventListener('touchend',unlockTrafficAudio,{passive:true,capture:true});document.addEventListener('click',unlockTrafficAudio);
-document.addEventListener('keydown',unlockTrafficAudio);
-function removeTrafficVoice(car){const voice=trafficVoices.get(car);if(!voice)return;for(const n of voice.sources){try{n.stop();}catch(_){}n.disconnect();}for(const n of voice.nodes)n.disconnect();trafficVoices.delete(car);}
-function silenceTraffic(){for(const car of trafficVoices.keys())removeTrafficVoice(car);}
-document.addEventListener('visibilitychange',()=>{if(document.hidden)silenceTraffic();});
-function createTrafficVoice(car){
- const c=trafficAudio,p=c.createPanner();p.panningModel='HRTF';p.distanceModel='inverse';p.refDistance=35;p.maxDistance=450;p.rolloffFactor=.8;p.connect(trafficMaster);
- const gain=c.createGain();gain.gain.value=0;gain.connect(p);
- const engine=c.createOscillator();engine.type='sawtooth';engine.frequency.value=car.truck?38:72;
- const filter=c.createBiquadFilter();filter.type='lowpass';filter.frequency.value=car.truck?170:330;engine.connect(filter);filter.connect(gain);
- const noise=c.createBufferSource();noise.buffer=trafficNoise;noise.loop=true;const tire=c.createBiquadFilter();tire.type='bandpass';tire.frequency.value=car.truck?420:850;const ng=c.createGain();ng.gain.value=.20;noise.connect(tire);tire.connect(ng);ng.connect(gain);engine.start();noise.start();
- const voice={p,gain,engine,sources:[engine,noise],nodes:[p,gain,filter,tire,ng],nextHorn:c.currentTime+8+Math.random()*35};trafficVoices.set(car,voice);return voice;
-}
-function trafficHorn(voice,truck){
- const c=trafficAudio,t=c.currentTime,g=c.createGain();g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(.10,t+.035);g.gain.setValueAtTime(.10,t+.22);g.gain.exponentialRampToValueAtTime(.001,t+.42);g.connect(voice.p);
- const tones=(truck?[165,220]:[390,490]).map(f=>{const o=c.createOscillator();o.type='triangle';o.frequency.value=f;o.connect(g);o.start(t);o.stop(t+.45);return o;});tones[0].onended=()=>{tones.forEach(o=>o.disconnect());g.disconnect();};
-}
-function updateTrafficAudio(v){
- if(!trafficAudio||trafficAudio.state!=='running'||trafficMuted||document.hidden){silenceTraffic();return;}
- const camera=v.camera,origin=camera.positionWC,forward=camera.directionWC,up=camera.upWC,right=camera.rightWC;
- const near=trafficCars.filter(c=>c.heightValid).map(c=>({car:c,d:Cesium.Cartesian3.distance(c.position,origin)})).filter(x=>x.d<450).sort((a,b)=>a.d-b.d).slice(0,6);
- const active=new Set(near.map(x=>x.car));for(const car of trafficVoices.keys())if(!active.has(car))removeTrafficVoice(car);
- const t=trafficAudio.currentTime;
- for(const {car,d} of near){const voice=trafficVoices.get(car)||createTrafficVoice(car),delta=Cesium.Cartesian3.subtract(car.position,origin,new Cesium.Cartesian3()),x=Cesium.Cartesian3.dot(delta,right),y=Cesium.Cartesian3.dot(delta,up),z=-Cesium.Cartesian3.dot(delta,forward);
- if(voice.p.positionX){voice.p.positionX.setTargetAtTime(x,t,.05);voice.p.positionY.setTargetAtTime(y,t,.05);voice.p.positionZ.setTargetAtTime(z,t,.05);}else voice.p.setPosition(x,y,z);
- voice.gain.gain.setTargetAtTime((car.truck?.36:.25)*Math.min(1,(450-d)/100),t,.08);
- voice.engine.frequency.setTargetAtTime((car.truck?32:58)+car.speed*1.7,t,.12);
- if(t>voice.nextHorn){voice.nextHorn=t+15+Math.random()*45;if(d<180)trafficHorn(voice,car.truck);}
- }
-}
-
 function trafficDiagnostics(message){const el=document.getElementById('trafficDiagnostics');if(el)el.textContent=message;}
 function wireTraffic(v){
  if(trafficViewer===v)return;trafficViewer=v;trafficSource=new Cesium.CustomDataSource('Simulated traffic');v.dataSources.add(trafficSource);
  v.scene.preRender.addEventListener(()=>{
- const now=performance.now();const dt=Math.min(.1,(now-trafficLast)/1000);trafficLast=now;sceneFrames++;if(now-sceneFrameStart>=2000){sceneFPS=sceneFrames*1000/Math.max(1,now-sceneFrameStart);sceneFrames=0;sceneFrameStart=now;}if(mode!=='photo'||photoWarming||photoBusy||nightEnabled||document.hidden){if(trafficKey||trafficCars.length)clearTraffic();return;}if(sceneMoving&&now-sceneStableSince<10000){silenceTraffic();return;}if(!sceneStableSince)sceneStableSince=now;const stageElapsed=now-sceneStableSince;const canStartTraffic=(sceneStageReady&&stageElapsed>=1800)||stageElapsed>=10000;
- const p=trafficArea(v);trafficDiagnostics(!p?'Traffic: zoom closer':!canStartTraffic?'Traffic: waiting for map':trafficPending?'Traffic: loading roads/models':`Traffic: ${trafficCars.filter(c=>c.heightValid).length}/${trafficCars.length} positioned · audio ${trafficAudio?.state||'tap to enable'}`);if(!p){if(trafficKey||trafficCars.length)clearTraffic();return;}
+ const now=performance.now();const dt=Math.min(.1,(now-trafficLast)/1000);trafficLast=now;sceneFrames++;if(now-sceneFrameStart>=2000){sceneFPS=sceneFrames*1000/Math.max(1,now-sceneFrameStart);sceneFrames=0;sceneFrameStart=now;}if(mode!=='photo'||photoWarming||photoBusy||nightEnabled||document.hidden){if(trafficKey||trafficCars.length)clearTraffic();return;}if(sceneMoving&&now-sceneStableSince<10000){return;}if(!sceneStableSince)sceneStableSince=now;const stageElapsed=now-sceneStableSince;const canStartTraffic=(sceneStageReady&&stageElapsed>=1800)||stageElapsed>=10000;
+ const p=trafficArea(v);trafficDiagnostics(!p?'Traffic: zoom closer':!canStartTraffic?'Traffic: waiting for map':trafficPending?'Traffic: loading roads/models':`Traffic: ${trafficCars.filter(c=>c.heightValid).length}/${trafficCars.length} positioned`);if(!p){if(trafficKey||trafficCars.length)clearTraffic();return;}
  if(canStartTraffic&&now-trafficCheck>2500){trafficCheck=now;const key=Math.round(p.lon*250)+':'+Math.round(p.lat*250);if(!trafficPending&&(!trafficCars.length||!trafficCenter||Math.hypot((p.lon-trafficCenter.lon)*111320*Math.cos(p.lat*Math.PI/180),(p.lat-trafficCenter.lat)*111320)>450))loadTraffic(v,p,key);}
  for(const car of trafficCars){let r=car.road;if(car.heightValid)car.d+=car.speed*dt;if(car.d>=r.length){const end=r.line[r.line.length-1],key=Math.round(end[0]*100000)+':'+Math.round(end[1]*100000),options=(trafficGraph.get(key)||[]).filter(e=>e.line.length>1&&Math.hypot(e.line[1][0]-r.line[r.line.length-2][0],e.line[1][1]-r.line[r.line.length-2][1])>0.000015);if(options.length){car.d=Math.min(car.d-r.length,options[0].length);r=car.road=options[Math.floor(Math.random()*options.length)];car.d=Math.min(car.d,r.length);}else{car.d=r.length;}}let i=1;while(i<r.cumulative.length-1&&r.cumulative[i]<car.d)i++;const a=r.line[i-1],b=r.line[i],t=(car.d-r.cumulative[i-1])/Math.max(.01,r.cumulative[i]-r.cumulative[i-1]);const lon=a[0]+(b[0]-a[0])*t,lat=a[1]+(b[1]-a[1])*t;
  car.lon=lon;car.lat=lat;if(now-(car.sampleTime||0)>500){car.sampleTime=now;try{const h=v.scene.sampleHeight(Cesium.Cartographic.fromDegrees(lon,lat),trafficSource.entities.values);if(Number.isFinite(h)){if(car.height===null)car.height=h;if(Math.abs(h-car.height)<5)car.targetHeight=h;car.heightValid=true;}}catch(_){}}
@@ -299,7 +259,6 @@ function wireTraffic(v){
  const heading=Math.atan2((b[0]-a[0])*Math.cos(lat*Math.PI/180),b[1]-a[1]);
  if(car.heading===undefined)car.heading=heading;car.heading+=Math.atan2(Math.sin(heading-car.heading),Math.cos(heading-car.heading))*Math.min(1,dt*5);Cesium.Transforms.headingPitchRollQuaternion(car.position,new Cesium.HeadingPitchRoll(car.heading-Math.PI/2,0,0),undefined,undefined,car.orientation);car.entity.show=true;
  }
- if(now-trafficAudioTick>150&&canStartTraffic){trafficAudioTick=now;updateTrafficAudio(v);}
  });
 }
 
@@ -403,7 +362,7 @@ async function applyNight(){clearRoads();++roadGeneration;roadAbort?.abort();roa
    v.scene.requestRender();schedulePOIs();return;
  }
 }
-function wirePhotoLabels(v){v.scene.preRender.addEventListener(()=>resolveLabelCollisions(v));v.camera.moveStart.addEventListener(()=>{sceneMoving=true;sceneStageReady=false;sceneStageEpoch++;clearTimeout(roadTimer);clearTimeout(poiTimer);roadAbort?.abort();poiAbort?.abort();trafficAbort?.abort();silenceTraffic();});v.camera.moveEnd.addEventListener(()=>{sceneMoving=false;schedulePOIs();});const handler=new Cesium.ScreenSpaceEventHandler(v.scene.canvas);handler.setInputAction(m=>{const picked=v.scene.pick(m.position);if(picked?.id?.name&&Number.isFinite(picked.id.lon))goPOI(picked.id)},Cesium.ScreenSpaceEventType.LEFT_CLICK)}
+function wirePhotoLabels(v){v.scene.preRender.addEventListener(()=>resolveLabelCollisions(v));v.camera.moveStart.addEventListener(()=>{sceneMoving=true;sceneStageReady=false;sceneStageEpoch++;clearTimeout(roadTimer);clearTimeout(poiTimer);roadAbort?.abort();poiAbort?.abort();trafficAbort?.abort();});v.camera.moveEnd.addEventListener(()=>{sceneMoving=false;schedulePOIs();});const handler=new Cesium.ScreenSpaceEventHandler(v.scene.canvas);handler.setInputAction(m=>{const picked=v.scene.pick(m.position);if(picked?.id?.name&&Number.isFinite(picked.id.lon))goPOI(picked.id)},Cesium.ScreenSpaceEventType.LEFT_CLICK)}
 
 
 // Graphics policy: estimate initial capacity, then measure sustained visible frame rate.
