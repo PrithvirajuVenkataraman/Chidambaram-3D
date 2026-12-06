@@ -600,14 +600,22 @@ function parseIntersection(q){const m=q.replace(/^(?:the\s+)?(?:intersection|cor
 function rankIntersections(elements,a,b){const nodes=new Map(),hits=[];for(const w of elements){if(w.type!=='way'||!w.nodes||!w.geometry)continue;const names=[w.tags?.name,w.tags?.alt_name,w.tags?.ref,w.tags?.['name:en']].filter(Boolean).flatMap(n=>n.split(';'));if(!names.length)continue;const scores=[a,b].map(q=>Math.max(...names.map(n=>streetScore(q,n))));if(Math.max(...scores)<.65)continue;for(let i=0;i<w.nodes.length;i++){const p=w.geometry[i];if(!p)continue;const id=w.nodes[i];if(!nodes.has(id))nodes.set(id,[[],[]]);for(let j=0;j<2;j++)if(scores[j]>=.65)nodes.get(id)[j].push({id:w.id,name:names[0],score:scores[j],lat:p.lat,lon:p.lon});}}for(const pair of nodes.values())for(const x of pair[0])for(const y of pair[1]){if(x.id===y.id||streetNorm(x.name)===streetNorm(y.name))continue;const label=x.name+' & '+y.name,score=(x.score+y.score)/2;if(!hits.some(h=>h.label===label&&Math.hypot(h.lat-x.lat,h.lon-x.lon)<.001))hits.push({...x,label,score});}return hits.sort((a,b)=>b.score-a.score);}
 async function navigateIntersection(p,signal,generation){let c=viewCenter();if(p.city){const r=await fetch('https://photon.komoot.io/api/?limit=5&q='+encodeURIComponent(p.city),{signal});if(!r.ok)throw Error('City lookup unavailable');const f=(await r.json()).features?.find(f=>f.geometry?.type==='Point');if(!f)throw Error('City not found');const [lon,lat]=f.geometry.coordinates;c={lon,lat,range:15000};}if(!c?.range)throw Error('Specify a city for the intersection');const query='[out:json][timeout:25];way(around:'+(p.city?12000:5000)+','+c.lat+','+c.lon+')[highway][name];out geom;';const r=await fetch('https://overpass-api.de/api/interpreter',{method:'POST',body:new URLSearchParams({data:query}),signal});if(!r.ok)throw Error('Street lookup unavailable');const hits=rankIntersections((await r.json()).elements||[],p.a,p.b);if(generation!==voiceGeneration)return;if(!hits.length)throw Error('No connected intersection found. Try full street names and city.');let best=hits[0];if(best.score<.95||hits[1]?.score>=best.score-.08){const options=hits.filter(h=>h.score>=best.score-.12).slice(0,5);const choice=prompt('Confirm intersection by number:\n'+options.map((h,i)=>(i+1)+'. '+h.label+' ('+h.lat.toFixed(4)+', '+h.lon.toFixed(4)+')').join('\n'),'1');if(choice===null)return;best=options[Number(choice)-1];if(!best)throw Error('Invalid selection');}if(mode==='photo'&&viewer){syncIndiaAt(best.lon,best.lat);viewer.camera.cancelFlight();viewer.camera.flyToBoundingSphere(new Cesium.BoundingSphere(Cesium.Cartesian3.fromDegrees(best.lon,best.lat),80),{offset:new Cesium.HeadingPitchRange(-.45,-.8,650),duration:1.4});}else if(map){map.stop();map.flyTo({center:[best.lon,best.lat],zoom:17,pitch:tilted?62:0});}status(best.label);}
 
+function resolveVoiceDestination(q){
+ const norm=x=>x.normalize('NFKD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]/g,'');
+ const n=norm(q),aliases={bangalore:'bengaluru',madras:'chennai',bombay:'mumbai',calcutta:'kolkata',newdelhi:'delhi',bangaloreindia:'bengaluru',bengaluruindia:'bengaluru',delhiindia:'delhi',newdelhiindia:'delhi',nyc:'nyc'};
+ if(Object.hasOwn(aliases,n)&&places[aliases[n]])return aliases[n];
+ const entries=Object.entries(places);
+ const exact=entries.filter(([k,v])=>norm(k)===n||norm(v[0])===n);
+ if(exact.length===1)return exact[0][0];
+ if(exact.length>1)return exact.find(([k])=>norm(k)===n)?.[0]||null;
+ const short=entries.filter(([k,v])=>norm(v[0].split(/[,·]/)[0])===n||norm(v[0]+' India')===n&&inIndia(v[1],v[2]));
+ return short.length===1?short[0][0]:null;
+}
 async function voiceNavigate(raw){
  const generation=++voiceGeneration;voiceSearchAbort?.abort();
  const q=raw.trim().replace(/^(?:please\s+)?(?:go to|take me to|fly to|navigate to|show me|visit)\s+/i,'').replace(/[.!?]+$/,'').trim();
  if(!q)return;
- const norm=x=>x.toLowerCase().replace(/[^a-z0-9]/g,'');
- const alias={bangalore:'bengaluru',madras:'chennai',bombay:'mumbai',calcutta:'kolkata',newdelhi:'delhi'}[norm(q)];if(alias){jump(alias);return;}
- const found=Object.entries(places).find(([k,v])=>norm(k)===norm(q)||norm(v[0].split(' · ')[0])===norm(q));
- if(found){jump(found[0]);return;}
+ const found=resolveVoiceDestination(q);if(found){jump(found);return;}
  const controller=new AbortController();voiceSearchAbort=controller;
  const intersection=parseIntersection(q);
  const timer=setTimeout(()=>controller.abort(),intersection?40000:12000);
@@ -657,7 +665,7 @@ if(voiceButton)voiceButton.onclick=()=>{
  const Speech=window.webkitSpeechRecognition||window.SpeechRecognition;
  if(!Speech){voiceFallback('Speech recognition is unavailable in this browser. Open this link in Safari or Chrome for voice navigation.');return;}
  if(recognition){const previous=recognition;recognition=null;try{previous.abort();}catch(_){}voiceState(false,'Speak a destination');}
- const r=new Speech();recognition=r;r.lang='en-US';r.interimResults=false;r.maxAlternatives=1;
+ const r=new Speech();recognition=r;r.lang=indiaActive?'en-IN':(navigator.language?.startsWith('en')?navigator.language:'en-US');r.interimResults=false;r.maxAlternatives=1;
  let heard=false,failed='',cancelled=false;
  const reset=()=>{if(recognition===r){recognition=null;voiceState(false,'Speak a destination');}};
  voiceState(true,'Listening for a destination');
