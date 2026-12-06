@@ -297,29 +297,22 @@ function setParkSky(on){
 function parkNightShader(){if(!parkShader)parkShader=new Cesium.CustomShader({lightingModel:Cesium.LightingModel.UNLIT,fragmentShaderText:`void fragmentMain(FragmentInput fsInput,inout czm_modelMaterial material){material.diffuse=clamp(material.diffuse*vec3(.40,.46,.60)+vec3(.015,.022,.035),0.0,1.0);}`});return parkShader;}
 let starFlightEpoch=0;
 function startStargazing(key='starhiddenvalley'){
- if(!starKeys.has(key))key='starhiddenvalley';
- if(mode!=='photo'||!viewer){jump(key);return;}
+ if(!starKeys.has(key))return;
+ if(mode!=='photo'||!viewer){status('Open photorealistic mode to view the night sky.');return;}
  const v=viewer,p=places[key],camera=v.camera,epoch=++starFlightEpoch;
- viewLighting='stargaze';
- try{applyNight();}catch(e){console.warn('Could not apply stargazing lighting',e);}
- camera.cancelFlight();
- if(camera.frustum instanceof Cesium.PerspectiveFrustum)camera.frustum.fov=Cesium.Math.toRadians(75);
+ active=key;viewLighting='stargaze';
  const [lon,lat]=p.slice(1,3);
- // Navigate first. Detailed height sampling may fail or wait for remote tiles.
- camera.flyTo({destination:Cesium.Rectangle.fromDegrees(lon-.012,lat-.012,lon+.012,lat+.012),duration:1.2,complete:async()=>{
-  if(epoch!==starFlightEpoch||active!==key||viewLighting!=='stargaze'||viewer!==v||mode!=='photo')return;
-  let timer,height;
-  try{
-   const result=await Promise.race([
-    v.scene.sampleHeightMostDetailed([Cesium.Cartographic.fromDegrees(lon,lat)]),
-    new Promise(resolve=>{timer=setTimeout(resolve,2500)})
-   ]);
-   height=result?.[0]?.height;
-  }catch(_){}finally{clearTimeout(timer);}
-  if(!Number.isFinite(height)||epoch!==starFlightEpoch||active!==key||viewLighting!=='stargaze'||viewer!==v||mode!=='photo')return;
-  camera.flyTo({destination:Cesium.Cartesian3.fromDegrees(lon,lat,height+120),orientation:{heading:Cesium.Math.toRadians(35),pitch:Cesium.Math.toRadians(-8),roll:0},duration:1.2});
- }});
+ const elevations={starhiddenvalley:1280,starskullrock:1330,stararchrock:1160,starcholla:920,starkeysview:1580,starjumborocks:1340,starbarkerdam:1290};
+ const valid=()=>epoch===starFlightEpoch&&active===key&&viewer===v&&mode==='photo'&&viewLighting==='stargaze';
+ const fly=height=>camera.flyTo({destination:Cesium.Cartesian3.fromDegrees(lon,lat,height+180),orientation:{heading:Cesium.Math.toRadians(35),pitch:Cesium.Math.toRadians(-5),roll:0},duration:1.5});
+ camera.cancelFlight();
+ try{applyNight();}catch(e){console.warn('Stargazing lighting failed',e);}
+ if(camera.frustum instanceof Cesium.PerspectiveFrustum)camera.frustum.fov=Cesium.Math.toRadians(75);
+ fly(elevations[key]);
  showPanel(false);
+ // Refine only after the initial flight, never block navigation on remote tiles.
+ const refine=async()=>{if(!valid())return;let timer;try{const result=await Promise.race([v.scene.sampleHeightMostDetailed([Cesium.Cartographic.fromDegrees(lon,lat)]),new Promise(resolve=>{timer=setTimeout(resolve,2500)})]);const height=result?.[0]?.height;if(valid()&&Number.isFinite(height)&&Math.abs(height-elevations[key])>30&&!camera.isFlying)fly(height);}catch(_){}finally{clearTimeout(timer);}};
+ setTimeout(refine,2200);
 }
 function syncLighting(){document.querySelectorAll('[data-lighting]').forEach(b=>{const on=b.dataset.lighting===viewLighting;b.classList.toggle('selected',on);b.setAttribute('aria-pressed',String(on))})}
 function simulatedNightShader(){
