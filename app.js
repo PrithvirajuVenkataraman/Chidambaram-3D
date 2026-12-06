@@ -403,19 +403,7 @@ const toggle=(id,on)=>{$(id).classList.toggle('on',on);$(id).setAttribute('aria-
 function selectPanelTab(tab){const places=tab==='places';$('placesPane').hidden=!places;$('settingsPane').hidden=places;$('placesTab').setAttribute('aria-pressed',String(places));$('settingsTab').setAttribute('aria-pressed',String(!places));$('placesPane').scrollTop=0;$('settingsPane').scrollTop=0;}
 const showPanel=on=>{const panel=$('panel');panel.classList.toggle('open',on);panel.inert=!on;panel.setAttribute('aria-hidden',String(!on));$('openPanel').setAttribute('aria-expanded',String(on));document.body.classList.toggle('panel-open',on);if(on)selectPanelTab('places');};
 $('placesTab').onclick=()=>selectPanelTab('places');$('settingsTab').onclick=()=>selectPanelTab('settings');$('allCities').onclick=()=>{showPanel(true);selectPanelTab('places')};
-let destinationFlightEpoch=0;
-async function flyPreciseDestination(v,lon,lat,range,heading=-.45,radius=200,pitch=-.8){
- const epoch=++destinationFlightEpoch;
- v.camera.cancelFlight();
- const target=Cesium.Cartographic.fromDegrees(lon,lat);
- const sample=Promise.resolve().then(()=>v.scene.sampleHeightMostDetailed([target])).then(a=>a[0]?.height).catch(()=>undefined);
- let timer;const height=await Promise.race([sample,new Promise(resolve=>{timer=setTimeout(()=>resolve(undefined),2500);})]);clearTimeout(timer);
- if(epoch!==destinationFlightEpoch||viewer!==v||mode!=='photo')return;
- const safeHeight=Number.isFinite(height)?height:0;
- const safeRange=Number.isFinite(height)?range:Math.max(range,3500);
- v.camera.flyToBoundingSphere(new Cesium.BoundingSphere(Cesium.Cartesian3.fromDegrees(lon,lat,safeHeight),radius),{offset:new Cesium.HeadingPitchRange(heading,pitch,safeRange),duration:1.4});
-}
-function jump(k){if(!places[k])return;++destinationFlightEpoch;if(starKeys.has(k)&&mode==='photo'&&viewer){startStargazing(k);return;}if(mode==='photo'&&viewer)viewer.camera.cancelFlight();active=k;const p=places[k];document.querySelectorAll('.destination').forEach(b=>b.classList.toggle('active',b.dataset.place===k));if(mode==='photo'&&viewer){if(nightEnabled&&nightLayer?.show){dayCamera=null;viewer.camera.flyTo({destination:Cesium.Cartesian3.fromDegrees(p[1],p[2],regions[k]?Math.max(60000,Math.abs(regions[k][2]-regions[k][0])*95000):35000),orientation:{heading:0,pitch:-Math.PI/2,roll:0},duration:1.2});}else if(regions[k])viewer.camera.flyTo({destination:Cesium.Rectangle.fromDegrees(...regions[k]),duration:1.5});else{flyPreciseDestination(viewer,p[1],p[2],k==='goldengate'?3400:k==='hoover'?1800:Math.max(650,1200*Math.pow(2,16-p[3])),k==='goldengate'?-.9:-.45);}}else if(map){if(regions[k]){const b=regions[k];map.fitBounds([[b[0],b[1]],[b[2],b[3]]],{padding:45,pitch:0,bearing:0});}else map.flyTo({center:p.slice(1,3),zoom:p[3],pitch:tilted?62:0,bearing:tilted?-28:0});}if($('atlasShell').classList.contains('compact'))showPanel(false)}
+function jump(k){if(!places[k])return;if(starKeys.has(k)&&mode==='photo'&&viewer){startStargazing(k);return;}if(mode==='photo'&&viewer)viewer.camera.cancelFlight();active=k;const p=places[k];document.querySelectorAll('.destination').forEach(b=>b.classList.toggle('active',b.dataset.place===k));if(mode==='photo'&&viewer){if(nightEnabled&&nightLayer?.show){dayCamera=null;viewer.camera.flyTo({destination:Cesium.Cartesian3.fromDegrees(p[1],p[2],regions[k]?Math.max(60000,Math.abs(regions[k][2]-regions[k][0])*95000):35000),orientation:{heading:0,pitch:-Math.PI/2,roll:0},duration:1.2});}else if(regions[k])viewer.camera.flyTo({destination:Cesium.Rectangle.fromDegrees(...regions[k]),duration:1.5});else{const target=Cesium.Cartesian3.fromDegrees(p[1],p[2]);viewer.camera.flyToBoundingSphere(new Cesium.BoundingSphere(target,200),{offset:new Cesium.HeadingPitchRange(k==='goldengate'?-0.9:-.45,-.8,k==='goldengate'?3400:k==='hoover'?1800:Math.max(650,1200*Math.pow(2,16-p[3]))),duration:1.2});}}else if(map){if(regions[k]){const b=regions[k];map.fitBounds([[b[0],b[1]],[b[2],b[3]]],{padding:45,pitch:0,bearing:0});}else map.flyTo({center:p.slice(1,3),zoom:p[3],pitch:tilted?62:0,bearing:tilted?-28:0});}if($('atlasShell').classList.contains('compact'))showPanel(false)}
 function mapInit(){if(typeof window.maplibregl?.Map!=='function'){chip('MAP UNAVAILABLE');status('Map library failed to load. Check the connection and reload.');return}
 try{map=new maplibregl.Map({container:'map',style:'https://tiles.openfreemap.org/styles/liberty',center:places.downtown.slice(1,3),zoom:16.2,pitch:62,bearing:-28,maxPitch:75,antialias:true});}catch(e){status('WebGL initialization failed: '+e.message);chip('MAP UNAVAILABLE');return}
 map.on('error',e=>{console.warn(e.error||e);if(!ready&&mode==='map'&&!photoBusy)status('Map tiles delayed. Check the connection.')});
@@ -463,7 +451,7 @@ function configureCamera(v){
  const canvas=v.scene.canvas;
  canvas.style.touchAction='none';
  canvas.addEventListener('contextmenu',e=>e.preventDefault());
- canvas.addEventListener('pointerdown',()=>{++destinationFlightEpoch;v.camera.cancelFlight();c.enableInputs=true;});
+ canvas.addEventListener('pointerdown',()=>{v.camera.cancelFlight();c.enableInputs=true;});
  // Precision trackpads emit small fractional wheel deltas; Chromium pinch
  // emits ctrlKey+wheel, which Cesium's unmodified wheel binding can miss.
  let pendingZoom=0,pendingPan=0,frame=0,safariGesture=false,lastSafariScale=1;
@@ -587,7 +575,7 @@ function resolveVoiceDestination(q){
  return short.length===1?short[0][0]:null;
 }
 async function voiceNavigate(raw){
- const generation=++voiceGeneration;++destinationFlightEpoch;voiceSearchAbort?.abort();
+ const generation=++voiceGeneration;voiceSearchAbort?.abort();
  const q=raw.trim().replace(/^(?:please\s+)?(?:go to|take me to|fly to|navigate to|show me|visit)\s+/i,'').replace(/[.!?]+$/,'').trim();
  if(!q)return;
  const found=resolveVoiceDestination(q);if(found){jump(found);return;}
@@ -607,8 +595,8 @@ async function voiceNavigate(raw){
  const p=f.properties||{},extent=p.extent,water=/water|lake|reservoir|bay|sea|ocean/i.test([p.osm_key,p.osm_value,p.type].join(' '));
  let bounds=null;if(Array.isArray(extent)&&extent.length===4&&extent.every(Number.isFinite)){const [a,b,c,d]=extent;bounds=[Math.min(a,c),Math.min(b,d),Math.max(a,c),Math.max(b,d)];if(bounds[2]-bounds[0]<.0001||bounds[3]-bounds[1]<.0001)bounds=null;}
  if(mode==='photo'&&viewer){viewer.camera.cancelFlight();
- if(bounds&&(water||/country|state|county|region/i.test(p.type||''))){viewer.camera.flyTo({destination:Cesium.Rectangle.fromDegrees(...bounds),duration:1.4});}
- else{await flyPreciseDestination(viewer,lon,lat,water?18000:1800,-.45,water?5000:200,water?-.65:-.8);}}
+ if(bounds){viewer.camera.flyTo({destination:Cesium.Rectangle.fromDegrees(...bounds),duration:1.4});}
+ else{viewer.camera.flyToBoundingSphere(new Cesium.BoundingSphere(Cesium.Cartesian3.fromDegrees(lon,lat),water?5000:200),{offset:new Cesium.HeadingPitchRange(-.45,water?-.65:-.8,water?18000:1800),duration:1.4});}}
  else if(map){map.stop();if(bounds)map.fitBounds([[bounds[0],bounds[1]],[bounds[2],bounds[3]]],{padding:50,pitch:0});else map.flyTo({center:[lon,lat],zoom:water?10:15,pitch:tilted?62:0});}
  }catch(e){if(generation!==voiceGeneration)return;throw e;}finally{clearTimeout(timer);}
 }
