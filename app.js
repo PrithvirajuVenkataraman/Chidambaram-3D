@@ -359,7 +359,7 @@ async function applyNight(){clearRoads();++roadGeneration;roadAbort?.abort();roa
    chip(viewLighting==='night3d'?'3D NIGHT · SIMULATED':'PHOTO 3D ACTIVE');
    status(viewLighting==='stargaze'?'Stargazing: astronomical star-map background with simulated moonlit terrain.':viewLighting==='night3d'?'3D night: original buildings with simulated facade illumination.':'Daytime photorealistic 3D tiles.');
    $('dataNotice').textContent=viewLighting==='stargaze'?'Astronomical sky-map background with simulated terrain lighting. Not a live or date-calibrated sky observation.':viewLighting==='night3d'?'Original photo-textured buildings, with artistic nighttime shading and procedural facade lights. Not actual nighttime photography.':'';
-   if(indiaActive){applyIndiaLighting();indiaNotice();}v.scene.requestRender();schedulePOIs();return;
+   if(indiaActive){chip('INDIA · MAPPED 3D');}v.scene.requestRender();schedulePOIs();return;
  }
 }
 // India uses mapped building geometry over the existing satellite terrain.
@@ -394,15 +394,44 @@ function indiaFacadeShader(){
  }`});return indiaDayShader;
 }
 function applyIndiaLighting(){if(!indiaBuildings)return;try{indiaBuildings.customShader=viewLighting==='day'?indiaFacadeShader():simulatedNightShader();}catch(e){console.warn('India facade shader',e);indiaBuildings.customShader=undefined;}}
+let indiaLocal=null,indiaLocalKey='',indiaLocalAbort=null,indiaLocalEpoch=0;
+async function loadIndiaLocal(lon,lat){
+ if(!indiaActive||!viewer||mode!=='photo')return;
+ const v=viewer;if(v.camera.positionCartographic.height>12000)return;
+ const key=Math.round(lon*350)+':'+Math.round(lat*350);if(key===indiaLocalKey)return;
+ indiaLocalKey=key;indiaLocalAbort?.abort();const ctrl=new AbortController();indiaLocalAbort=ctrl;const epoch=++indiaLocalEpoch;
+ const timer=setTimeout(()=>ctrl.abort(),25000);
+ try{
+ const [{VectorTile},{default:Pbf}]=await Promise.all([import('https://esm.sh/@mapbox/vector-tile@2.0.4'),import('https://esm.sh/pbf@4.0.1')]);
+ const style=await fetch('https://tiles.openfreemap.org/styles/liberty',{signal:ctrl.signal}).then(r=>{if(!r.ok)throw Error('Map style unavailable');return r.json()});
+ const source=style.sources.openmaptiles||Object.values(style.sources).find(x=>x.type==='vector');
+ const meta=source.tiles?source:await fetch(source.url,{signal:ctrl.signal}).then(r=>r.json());
+ const z=14,n=2**z,x=Math.floor((lon+180)/360*n),y=Math.floor((1-Math.asinh(Math.tan(lat*Math.PI/180))/Math.PI)/2*n);
+ const response=await fetch(meta.tiles[0].replace('{z}',z).replace('{x}',x).replace('{y}',y),{signal:ctrl.signal});if(!response.ok)throw Error('Building tile unavailable');
+ const layer=new VectorTile(new Pbf(new Uint8Array(await response.arrayBuffer()))).layers.building;if(!layer)throw Error('No mapped buildings in tile');
+ const records=[];for(let k=0;k<layer.length;k++){const f=layer.feature(k),g=f.toGeoJSON(x,y,z).geometry,p=f.properties;for(const poly of g.type==='Polygon'?[g.coordinates]:g.type==='MultiPolygon'?g.coordinates:[]){const ring=poly[0];if(!ring||ring.length<4)continue;const c=ring.slice(0,-1).reduce((a,b)=>[a[0]+b[0]/(ring.length-1),a[1]+b[1]/(ring.length-1)],[0,0]);const d=Math.hypot((c[0]-lon)*111320*Math.cos(lat*Math.PI/180),(c[1]-lat)*111320);if(d<850)records.push({poly,c,d,h:Math.max(3,Number(p.render_height||p.height)||8),base:Math.max(0,Number(p.render_min_height)||0)});}}
+ records.sort((a,b)=>a.d-b.d);const selected=records.slice(0,matchMedia('(pointer:coarse)').matches?250:600);
+ if(!selected.length)throw Error('No nearby mapped buildings');
+ if(epoch!==indiaLocalEpoch||ctrl.signal.aborted||!indiaActive)return;
+ if(indiaLocal){v.dataSources.remove(indiaLocal,true);indiaLocal=null;}
+ const ds=new Cesium.CustomDataSource('India terrain-aligned buildings');indiaLocal=ds;await v.dataSources.add(ds);
+ const samples=selected.map(b=>Cesium.Cartographic.fromDegrees(...b.c));
+ // Sample the satellite mesh before adding building geometry, to avoid buried footprints.
+ await v.scene.sampleHeightMostDetailed(samples);
+ if(epoch!==indiaLocalEpoch||ctrl.signal.aborted||!indiaActive)return;
+ let count=0;for(let k=0;k<selected.length;k++){const b=selected[k],h=samples[k].height;if(!Number.isFinite(h))continue;
+ const positions=ring=>Cesium.Cartesian3.fromDegreesArray(ring.slice(0,-1).flat());
+ const hierarchy=new Cesium.PolygonHierarchy(positions(b.poly[0]),b.poly.slice(1).map(r=>new Cesium.PolygonHierarchy(positions(r))));
+ ds.entities.add({polygon:{hierarchy,height:h+b.base,extrudedHeight:h+Math.max(b.base+1,b.h),material:Cesium.Color.fromCssColorString(['#c9bba5','#b8b9b6','#d5cfc1'][k%3]),outline:false}});count++;
+ if(k%40===39)await new Promise(resolve=>requestAnimationFrame(resolve));if(epoch!==indiaLocalEpoch||!indiaActive)return;
+ }
+ if(!count)throw Error('Terrain heights unavailable');chip('INDIA · MAPPED 3D');$('dataNotice').textContent=count+' nearby terrain-aligned OSM buildings. Heights may be estimated; not photogrammetry.';
+ }catch(e){if(epoch===indiaLocalEpoch&&indiaActive){indiaLocalKey='';$('dataNotice').textContent='India building layer: '+e.message+'. Move or zoom to retry.';}}finally{clearTimeout(timer);}
+}
 function syncIndiaAt(lon,lat){
- const next=inIndia(lon,lat);if(next!==indiaActive){indiaActive=next;if(next){clearTraffic();}else if(mode==='photo'){chip('PHOTO 3D ACTIVE');$('dataNotice').textContent='';}}
- if(indiaBuildings){indiaBuildings.show=next; if(next){applyIndiaLighting();indiaNotice();}return;}
- if(!next||!viewer||indiaPending||Date.now()<indiaRetryAt)return;
- const v=viewer;
- indiaPending=Cesium.createOsmBuildingsAsync({maximumScreenSpaceError:16,cacheBytes:128*1048576,maximumCacheOverflowBytes:64*1048576}).then(layer=>{
- indiaBuildings=layer;layer.show=indiaActive;v.scene.primitives.add(layer);applyIndiaLighting();if(indiaActive){indiaNotice();schedulePOIs();}
- }).catch(e=>{indiaRetryAt=Date.now()+60000;console.warn('India buildings unavailable',e);}).finally(()=>{indiaPending=null;indiaNotice();});
- indiaNotice();
+ const next=inIndia(lon,lat);if(next!==indiaActive){indiaActive=next;if(next){clearTraffic();}else{indiaLocalEpoch++;indiaLocalAbort?.abort();indiaLocalKey='';if(indiaLocal){viewer.dataSources.remove(indiaLocal,true);indiaLocal=null;}if(mode==='photo'){chip('PHOTO 3D ACTIVE');$('dataNotice').textContent='';}}}
+ if(indiaBuildings)indiaBuildings.show=false;
+ if(next&&viewer&&mode==='photo'){if(!indiaLocal)chip('INDIA · SATELLITE TERRAIN');loadIndiaLocal(lon,lat);}
 }
 function wirePhotoLabels(v){v.scene.preRender.addEventListener(()=>resolveLabelCollisions(v));v.camera.moveStart.addEventListener(()=>{sceneMoving=true;sceneStageReady=false;sceneStageEpoch++;clearTimeout(roadTimer);clearTimeout(poiTimer);roadAbort?.abort();poiAbort?.abort();trafficAbort?.abort();});v.camera.moveEnd.addEventListener(()=>{sceneMoving=false;const c=viewCenter();if(c)syncIndiaAt(c.lon,c.lat);schedulePOIs();});const handler=new Cesium.ScreenSpaceEventHandler(v.scene.canvas);handler.setInputAction(m=>{const picked=v.scene.pick(m.position);if(picked?.id?.name&&Number.isFinite(picked.id.lon))goPOI(picked.id)},Cesium.ScreenSpaceEventType.LEFT_CLICK)}
 
