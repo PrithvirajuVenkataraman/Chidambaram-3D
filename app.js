@@ -526,7 +526,7 @@ function setAerial(enabled){
  if(map?.getLayer('usgs-aerial-layer'))map.setLayoutProperty('usgs-aerial-layer','visibility',aerialEnabled?'visible':'none');
  if(mode==='map'&&aerialEnabled){$('dataNotice').textContent='USGS aerial imagery with mapped buildings and road labels. Capture dates vary.';chip('AERIAL MAP');}
 }
-async function photo(provided,{automatic=false}={}){if(photoBusy)return;const token=typeof provided==='string'?provided:$('ionToken').value.trim();if(!token){$('modalStatus').textContent='Enter a scoped Cesium ion token.';return}photoBusy=true;photoWarming=true;clearTimeout(roadTimer);clearTimeout(poiTimer);roadAbort?.abort();poiAbort?.abort();$('startCesium').disabled=true;$('modalStatus').textContent='Connecting to photo-textured 3D tiles…';chip('CONNECTING PHOTO 3D');try{await loadCesium();Cesium.Ion.defaultAccessToken=token;if(!viewer){$('cesium').hidden=false;viewer=new Cesium.Viewer('cesium',{globe:new Cesium.Globe(Cesium.Ellipsoid.WGS84),baseLayer:false,animation:false,timeline:false,geocoder:false,homeButton:false,navigationHelpButton:false,sceneModePicker:false,baseLayerPicker:false,fullscreenButton:false,infoBox:false,selectionIndicator:false,requestRenderMode:false,scene3DOnly:true,shadows:false});viewer.scene.globe.show=false;configureCamera(viewer);wirePhotoLabels(viewer);wireTraffic(viewer);startQualityMonitor(viewer);applyGraphics();}
+async function photo(provided,{automatic=false}={}){if(photoBusy)return;const token=typeof provided==='string'?provided:$('ionToken').value.trim();if(!token){$('modalStatus').textContent='Enter a scoped Cesium ion token.';return}photoBusy=true;photoWarming=true;clearTimeout(roadTimer);clearTimeout(poiTimer);roadAbort?.abort();poiAbort?.abort();$('startCesium').disabled=true;$('modalStatus').textContent='Connecting to photo-textured 3D tiles…';chip('CONNECTING PHOTO 3D');try{await loadCesium();Cesium.Ion.defaultAccessToken=token;if(!viewer){$('cesium').hidden=false;viewer=new Cesium.Viewer('cesium',{globe:new Cesium.Globe(Cesium.Ellipsoid.WGS84),baseLayer:false,animation:false,timeline:false,geocoder:false,homeButton:false,navigationHelpButton:false,sceneModePicker:false,baseLayerPicker:false,fullscreenButton:false,infoBox:false,selectionIndicator:false,requestRenderMode:false,scene3DOnly:true,shadows:false});viewer.scene.globe.show=false;configureCamera(viewer);wirePhotoLabels(viewer);wireTraffic(viewer);wireCoastalGulls(viewer);startQualityMonitor(viewer);applyGraphics();}
 if(tiles){viewer.scene.primitives.remove(tiles);tiles=null}tiles=await Cesium.createGooglePhotorealistic3DTileset({maximumScreenSpaceError:Math.max(24,currentGraphics().sse),cacheBytes:currentGraphics().cache*1048576,maximumCacheOverflowBytes:currentGraphics().overflow*1048576});viewer.scene.primitives.add(tiles);applyGraphics();tiles.maximumScreenSpaceError=Math.max(24,currentGraphics().sse);$('map').hidden=true;$('cesium').hidden=false;mode='photo';$('aerialMode').classList.remove('selected');$('standardMode').classList.remove('selected');$('photorealMode').classList.add('selected');$('dataNotice').textContent='';chip('PHOTO 3D ACTIVE');status('Streaming photorealistic tiles.');$('ionToken').value='';modal(false);viewer.useDefaultRenderLoop=true;viewer.resize();jump(active);applyNight();const startupTiles=tiles;let finished=false;let removeReady;const finish=()=>{if(finished)return;finished=true;removeReady?.();if(tiles!==startupTiles)return;photoWarming=false;if(mode==='photo'){applyGraphics();schedulePOIs();}};removeReady=startupTiles.initialTilesLoaded.addEventListener(()=>setTimeout(finish,350));setTimeout(finish,4500);}catch(e){photoWarming=false;mode='map';if(viewer)viewer.useDefaultRenderLoop=false;$('cesium').hidden=true;$('map').hidden=false;$('modalStatus').textContent='Photorealistic mode unavailable: '+e.message;chip('PHOTO 3D UNAVAILABLE');status('Photorealistic mode could not start. Standard map remains available.');if(!automatic){modal(true);$('modalStatus').textContent='Photorealistic mode unavailable. Check token permissions, allowed URLs and quota.';}}finally{photoBusy=false;$('startCesium').disabled=false}}
 function standard(){if(photoBusy)return;sceneStageEpoch++;sceneStageReady=false;clearTraffic();photoWarming=false;if(!map)mapInit();aerialEnabled=false;$('aerialMode').classList.remove('selected');if(map?.getLayer('usgs-aerial-layer'))map.setLayoutProperty('usgs-aerial-layer','visibility','visible');if(viewLighting!=='day'){viewLighting='day';applyNight();}if(viewer){viewer.camera.cancelFlight();viewer.useDefaultRenderLoop=false;}mode='map';$('map').hidden=false;$('cesium').hidden=true;$('standardMode').classList.remove('selected');$('photorealMode').classList.remove('selected');$('dataNotice').textContent='Mapped 3D footprints. Heights may be estimated.';chip(ready?'3D MAP READY':'STARTING MAP');map?.resize();jump(active);applyNight();schedulePOIs()}
 Object.assign(places,{"london":["London, UK",-0.1276,51.5072,16],"edinburgh":["Edinburgh, UK",-3.1883,55.9533,16],"manchester":["Manchester, UK",-2.2426,53.4808,16],"dublin":["Dublin, Ireland",-6.2603,53.3498,16],"towerbridge":["Tower Bridge, London",-0.0754,51.5055,16],"paris":["Paris, France",2.3522,48.8566,16],"eiffel":["Eiffel Tower, Paris",2.2945,48.8584,16],"lyon":["Lyon, France",4.8357,45.764,16],"amsterdam":["Amsterdam, Netherlands",4.9041,52.3676,16],"brussels":["Brussels, Belgium",4.3517,50.8503,16],"berlin":["Berlin, Germany",13.405,52.52,16],"munich":["Munich, Germany",11.582,48.1351,16],"hamburg":["Hamburg, Germany",9.9937,53.5511,16],"frankfurt":["Frankfurt, Germany",8.6821,50.1109,16],"zurich":["Zurich, Switzerland",8.5417,47.3769,16],"vienna":["Vienna, Austria",16.3738,48.2082,16],"rome":["Rome, Italy",12.4964,41.9028,16],"colosseum":["Colosseum, Rome",12.4922,41.8902,16],"milan":["Milan, Italy",9.19,45.4642,16],"venice":["Venice, Italy",12.3155,45.4408,16],"florence":["Florence, Italy",11.2558,43.7696,16],"barcelona":["Barcelona, Spain",2.1734,41.3851,16],"madrid":["Madrid, Spain",-3.7038,40.4168,16],"lisbon":["Lisbon, Portugal",-9.1393,38.7223,16],"athens":["Athens, Greece",23.7275,37.9838,16],"copenhagen":["Copenhagen, Denmark",12.5683,55.6761,16],"stockholm":["Stockholm, Sweden",18.0686,59.3293,16],"oslo":["Oslo, Norway",10.7522,59.9139,16],"helsinki":["Helsinki, Finland",24.9384,60.1699,16],"prague":["Prague, Czechia",14.4378,50.0755,16],"warsaw":["Warsaw, Poland",21.0122,52.2297,16],"budapest":["Budapest, Hungary",19.0402,47.4979,16],"tallinn":["Tallinn, Estonia",24.7536,59.437,16],"riga":["Riga, Latvia",24.1052,56.9496,16],"vilnius":["Vilnius, Lithuania",25.2797,54.6872,16],"bucharest":["Bucharest, Romania",26.1025,44.4268,16]});
@@ -664,3 +664,52 @@ if(voiceButton)voiceButton.onclick=()=>{
 startupMicrophone();
 (async()=>{try{const response=await fetch('/api/cesium-config',{cache:'no-store'});if(!response.ok)return;const data=await response.json();if(typeof data.token==='string'&&data.token.trim()){configuredToken=data.token.trim();await photo(configuredToken,{automatic:true});}}catch(e){/* Local static hosting still supports manual entry. */}finally{if(mode!=='photo'&&!map)mapInit();}})();
 })();
+
+/* Experimental coastal flight controller. Requires a validated articulated gull GLB.
+   No placeholder meshes or synthetic calls. Assets are deliberately opt-in. */
+function wireCoastalGulls(v){
+ const C=Cesium, birds=[], sites=[[-118.512,34.006],[-118.194,33.747],[-117.258,32.835],[-122.49,37.80],[-121.90,36.60]];
+ let last=0,epoch=0,loading=false,failed=false, audio=null,buffer=null;
+ const assets=globalThis.ATLAS_GULL_ASSETS;
+ if(!assets?.model||!assets?.call||!assets?.flapClip||!assets?.glideClip)return;
+ const rad=Math.PI/180, wrap=x=>Math.atan2(Math.sin(x),Math.cos(x));
+ const clear=()=>{epoch++;for(const b of birds){if(b.model&&!b.model.isDestroyed())v.scene.primitives.remove(b.model);try{b.source?.stop();b.panner?.disconnect()}catch(_){}}birds.length=0;};
+ const unlock=async()=>{try{audio??=new (window.AudioContext||window.webkitAudioContext)();await audio.resume();if(!buffer){const res=await fetch(assets.call);if(!res.ok)throw Error('Gull recording unavailable');buffer=await audio.decodeAudioData(await res.arrayBuffer());}}catch(e){console.warn('Gull audio unavailable',e)}};
+ v.scene.canvas.addEventListener('pointerdown',unlock,{once:true});
+ const eligible=()=>{if(mode!=='photo'||viewLighting!=='day'||document.hidden||!tiles)return null;const p=v.camera.positionCartographic;if(p.height>220||p.height<0)return null;const lon=p.longitude/rad,lat=p.latitude/rad;return sites.find(([x,y])=>Math.hypot((x-lon)*Math.cos(p.latitude),y-lat)<.004)||null;};
+ async function spawn(site){
+  loading=true;const e=epoch;
+  try{for(let i=0;i<(matchMedia('(pointer:coarse)').matches?3:6);i++){
+   if(e!==epoch||!eligible())break;
+   const model=await C.Model.fromGltfAsync({url:assets.model,scale:1,minimumPixelSize:0,maximumScale:1,shadows:C.ShadowMode.DISABLED});
+   if(e!==epoch||!eligible()){model.destroy();break;}
+   const b={model,x:(Math.random()-.5)*90,y:(Math.random()-.5)*90,h:25+Math.random()*25,heading:Math.random()*Math.PI*2,speed:9+Math.random()*4,phase:Math.random()*10,change:0,flap:false,callAt:performance.now()+10000+Math.random()*40000,site};
+   model.show=false;v.scene.primitives.add(model);birds.push(b);
+  }}catch(e){failed=true;clear();console.warn('Coastal gull asset failed',e)}finally{loading=false}
+ }
+ v.scene.preRender.addEventListener(()=>{
+  const now=performance.now(),dt=Math.min(.1,(now-last)/1000);last=now;
+  const site=eligible();if(!site){if(birds.length||loading)clear();return;}
+  if(!birds.length&&!loading&&!failed)void spawn(site);
+  for(const b of birds){
+   if(b.site!==site){clear();break;}
+   const radius=Math.hypot(b.x,b.y),desired=radius>85?Math.atan2(-b.x,-b.y):b.heading+.45*Math.sin(now/4500+b.phase);
+   const turn=Math.max(-.35,Math.min(.35,wrap(desired-b.heading)));
+   b.heading+=turn*dt;b.x+=Math.sin(b.heading)*b.speed*dt;b.y+=Math.cos(b.heading)*b.speed*dt;
+   const lon=site[0]+b.x/(111320*Math.cos(site[1]*rad)),lat=site[1]+b.y/111320;
+   const ground=v.scene.sampleHeight(C.Cartographic.fromDegrees(lon,lat),[b.model]);
+   if(!Number.isFinite(ground)||ground>12){b.model.show=false;continue;}
+   const pos=C.Cartesian3.fromDegrees(lon,lat,Math.max(ground+15,b.h+3*Math.sin(now/3500+b.phase)));
+   b.model.modelMatrix=C.Transforms.headingPitchRollToFixedFrame(pos,new C.HeadingPitchRoll(b.heading+(assets.headingOffset||0),.035*Math.sin(now/3500+b.phase),-Math.atan(b.speed*turn/9.81)));
+   b.model.show=true;
+   if(b.model.ready&&now>b.change){b.flap=!b.flap;b.change=now+(b.flap?1800+Math.random()*1800:4500+Math.random()*6500);try{b.model.activeAnimations.removeAll();b.model.activeAnimations.add({name:b.flap?assets.flapClip:assets.glideClip,loop:C.ModelAnimationLoop.REPEAT});}catch(e){failed=true;clear();console.warn('Invalid gull animation',e);break;}}
+   if(audio?.state==='running'&&buffer){
+    const delta=C.Cartesian3.subtract(pos,v.camera.positionWC,new C.Cartesian3()),distance=C.Cartesian3.magnitude(delta);
+    if(!b.panner){b.panner=audio.createPanner();b.panner.panningModel='HRTF';b.panner.distanceModel='inverse';b.panner.refDistance=8;b.panner.maxDistance=150;b.panner.rolloffFactor=1.5;const gain=audio.createGain();gain.gain.value=.22;b.panner.connect(gain);gain.connect(audio.destination);}
+    b.panner.setPosition(C.Cartesian3.dot(delta,v.camera.rightWC),C.Cartesian3.dot(delta,v.camera.upWC),-C.Cartesian3.dot(delta,v.camera.directionWC));
+    if(now>b.callAt){b.callAt=now+25000+Math.random()*50000;if(distance<100){const src=audio.createBufferSource();src.buffer=buffer;src.connect(b.panner);src.start();b.source=src;}}
+   }
+  }
+ });
+ document.addEventListener('visibilitychange',()=>{if(document.hidden)clear()});
+}
