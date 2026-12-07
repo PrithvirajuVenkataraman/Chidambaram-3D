@@ -211,7 +211,7 @@ const trafficAssetRoot='https://raw.githubusercontent.com/KhronosGroup/glTF-Samp
 const trafficCarModel=trafficAssetRoot+'CarConcept/glTF-Binary/CarConcept.glb';
 const trafficTruckModel=trafficAssetRoot+'CesiumMilkTruck/glTF-Binary/CesiumMilkTruck.glb';
 let trafficViewer=null,trafficSource=null,trafficAbort=null,trafficKey='',trafficEpoch=0,trafficCars=[],trafficLast=0,trafficCheck=0;
-let trafficCenter=null,trafficPending=false,trafficGraph=new Map();
+let trafficCenter=null,trafficPending=false,trafficGraph=new Map(),trafficElevationAt=0;
 function clearTraffic(){trafficCenter=null;trafficPending=false;trafficGraph.clear();trafficEpoch++;trafficAbort?.abort();trafficAbort=null;trafficKey='';trafficCars=[];if(trafficSource)trafficSource.entities.removeAll();}
 function trafficArea(v){if(mode!=='photo'||photoWarming||photoBusy||nightEnabled||document.hidden||v.camera.positionCartographic.height>1800)return null;const c=v.camera.positionCartographic;return {lon:Cesium.Math.toDegrees(c.longitude),lat:Cesium.Math.toDegrees(c.latitude)};}
 async function loadTraffic(v,p,key){
@@ -248,17 +248,18 @@ async function loadTraffic(v,p,key){
 function trafficDiagnostics(message){const el=document.getElementById('trafficDiagnostics');if(el)el.textContent=message;}
 function wireTraffic(v){
  if(trafficViewer===v)return;trafficViewer=v;trafficSource=new Cesium.CustomDataSource('Simulated traffic');v.dataSources.add(trafficSource);
- v.scene.preRender.addEventListener(()=>{
- const now=performance.now();const dt=Math.min(.1,(now-trafficLast)/1000);trafficLast=now;sceneFrames++;if(now-sceneFrameStart>=2000){sceneFPS=sceneFrames*1000/Math.max(1,now-sceneFrameStart);sceneFrames=0;sceneFrameStart=now;}if(mode!=='photo'||photoWarming||photoBusy||nightEnabled||document.hidden){if(trafficKey||trafficCars.length)clearTraffic();return;}if(sceneMoving&&now-sceneStableSince<10000){return;}if(!sceneStableSince)sceneStableSince=now;const stageElapsed=now-sceneStableSince;const canStartTraffic=(sceneStageReady&&stageElapsed>=1800)||stageElapsed>=10000;
+ v.scene.preUpdate.addEventListener(()=>{
+ const now=performance.now();const dt=trafficLast?Math.max(0,Math.min(.1,(now-trafficLast)/1000)):0;trafficLast=now;sceneFrames++;if(now-sceneFrameStart>=2000){sceneFPS=sceneFrames*1000/Math.max(1,now-sceneFrameStart);sceneFrames=0;sceneFrameStart=now;}if(mode!=='photo'||photoWarming||photoBusy||nightEnabled||document.hidden){if(trafficKey||trafficCars.length)clearTraffic();return;}if(!sceneStableSince)sceneStableSince=now;const stageElapsed=now-sceneStableSince;const canStartTraffic=(sceneStageReady&&stageElapsed>=1800)||stageElapsed>=10000;
  const p=trafficArea(v);trafficDiagnostics(!p?'Traffic: zoom closer':!canStartTraffic?'Traffic: waiting for map':trafficPending?'Traffic: loading roads/models':`Traffic: ${trafficCars.filter(c=>c.heightValid).length}/${trafficCars.length} positioned`);if(!p){if(trafficKey||trafficCars.length)clearTraffic();return;}
- if(canStartTraffic&&now-trafficCheck>2500){trafficCheck=now;const key=Math.round(p.lon*250)+':'+Math.round(p.lat*250);if(!trafficPending&&(!trafficCars.length||!trafficCenter||Math.hypot((p.lon-trafficCenter.lon)*111320*Math.cos(p.lat*Math.PI/180),(p.lat-trafficCenter.lat)*111320)>450))loadTraffic(v,p,key);}
- for(const car of trafficCars){let r=car.road;if(car.heightValid)car.d+=car.speed*dt;if(car.d>=r.length){const end=r.line[r.line.length-1],key=Math.round(end[0]*100000)+':'+Math.round(end[1]*100000),options=(trafficGraph.get(key)||[]).filter(e=>e.line.length>1&&Math.hypot(e.line[1][0]-r.line[r.line.length-2][0],e.line[1][1]-r.line[r.line.length-2][1])>0.000015);if(options.length){car.d=Math.min(car.d-r.length,options[0].length);r=car.road=options[Math.floor(Math.random()*options.length)];car.d=Math.min(car.d,r.length);}else{car.d=r.length;}}let i=1;while(i<r.cumulative.length-1&&r.cumulative[i]<car.d)i++;const a=r.line[i-1],b=r.line[i],t=(car.d-r.cumulative[i-1])/Math.max(.01,r.cumulative[i]-r.cumulative[i-1]);const lon=a[0]+(b[0]-a[0])*t,lat=a[1]+(b[1]-a[1])*t;
- car.lon=lon;car.lat=lat;if(now-(car.sampleTime||0)>500){car.sampleTime=now;try{const h=v.scene.sampleHeight(Cesium.Cartographic.fromDegrees(lon,lat),trafficSource.entities.values);if(Number.isFinite(h)){if(car.height===null)car.height=h;if(Math.abs(h-car.height)<5)car.targetHeight=h;car.heightValid=true;}}catch(_){}}
+ if(!sceneMoving&&canStartTraffic&&now-trafficCheck>2500){trafficCheck=now;const key=Math.round(p.lon*250)+':'+Math.round(p.lat*250);if(!trafficPending&&(!trafficCars.length||!trafficCenter||Math.hypot((p.lon-trafficCenter.lon)*111320*Math.cos(p.lat*Math.PI/180),(p.lat-trafficCenter.lat)*111320)>450))loadTraffic(v,p,key);}
+ for(const car of trafficCars){let r=car.road;if(car.heightValid){const remaining=r.length-car.d;const target=remaining<18?Math.max(3,car.speed*remaining/18):car.speed;car.currentSpeed=(car.currentSpeed??target)+(target-(car.currentSpeed??target))*(1-Math.exp(-dt*3));car.d+=car.currentSpeed*dt;}if(car.d>=r.length){const end=r.line[r.line.length-1],key=Math.round(end[0]*100000)+':'+Math.round(end[1]*100000),options=(trafficGraph.get(key)||[]).filter(e=>e.line.length>1&&Math.hypot(e.line[1][0]-r.line[r.line.length-2][0],e.line[1][1]-r.line[r.line.length-2][1])>0.000015);if(options.length){const overflow=car.d-r.length;r=car.road=options[Math.floor(Math.random()*options.length)];car.d=Math.min(overflow,r.length);}else{car.d=r.length;car.finishedAt??=now;if(now-car.finishedAt>1500){trafficSource.entities.remove(car.entity);car.retired=true;continue;}}}let i=1;while(i<r.cumulative.length-1&&r.cumulative[i]<car.d)i++;const a=r.line[i-1],b=r.line[i],t=(car.d-r.cumulative[i-1])/Math.max(.01,r.cumulative[i]-r.cumulative[i-1]);const lon=a[0]+(b[0]-a[0])*t,lat=a[1]+(b[1]-a[1])*t;
+ car.lon=lon;car.lat=lat;if(now-(car.sampleTime||0)>750&&(!trafficElevationAt||now-trafficElevationAt>65)){trafficElevationAt=now;car.sampleTime=now;try{const h=v.scene.sampleHeight(Cesium.Cartographic.fromDegrees(lon,lat),trafficSource.entities.values);if(Number.isFinite(h)){if(car.height===null)car.height=h;if(Math.abs(h-car.height)<5)car.targetHeight=h;car.heightValid=true;}}catch(_){}}
  if(car.height===null||!car.heightValid){if(!car.heightPending){car.heightPending=true;v.scene.sampleHeightMostDetailed([Cesium.Cartographic.fromDegrees(lon,lat)],trafficSource.entities.values).then(points=>{const h=points[0]?.height;if(Number.isFinite(h)){car.height=h;car.targetHeight=h;car.heightValid=true;}}).catch(e=>console.warn('Road elevation unavailable',e)).finally(()=>{car.heightPending=false;});}car.entity.show=false;continue;}
  if(Number.isFinite(car.targetHeight))car.height+=(car.targetHeight-car.height)*Math.min(1,dt*5);Cesium.Cartesian3.fromDegrees(lon,lat,car.height+.04,undefined,car.position);
  const heading=Math.atan2((b[0]-a[0])*Math.cos(lat*Math.PI/180),b[1]-a[1]);
  if(car.heading===undefined)car.heading=heading;car.heading+=Math.atan2(Math.sin(heading-car.heading),Math.cos(heading-car.heading))*Math.min(1,dt*5);Cesium.Transforms.headingPitchRollQuaternion(car.position,new Cesium.HeadingPitchRoll(car.heading-Math.PI/2,0,0),undefined,undefined,car.orientation);car.entity.show=true;
  }
+ if(trafficCars.some(c=>c.retired)){trafficCars=trafficCars.filter(c=>!c.retired);trafficCenter=null;}
  });
 }
 
@@ -682,7 +683,7 @@ function wireCoastalWaves(v){
    const n=Math.hypot(dx,dy,1),i=(y*128+x)*4;
    im.data[i]=128-127*dx/n;im.data[i+1]=128-127*dy/n;im.data[i+2]=128+127/n;im.data[i+3]=255;
   }ctx.putImageData(im,0,0);
-  material=C.Material.fromType('Water',{baseWaterColor:new C.Color(.035,.19,.26,.42),blendColor:new C.Color(.07,.25,.31,.38),normalMap:canvas,frequency:1800,animationSpeed:.012,amplitude:1.1,specularIntensity:.28});
+  material=C.Material.fromType('Water',{baseWaterColor:new C.Color(.035,.19,.26,.42),blendColor:new C.Color(.07,.25,.31,.38),normalMap:canvas,frequency:180,animationSpeed:.018,amplitude:2.0,specularIntensity:.65});
   return material;
  }
  async function metadata(){
@@ -694,12 +695,12 @@ function wireCoastalWaves(v){
   const [meta,{VectorTile},{default:Pbf}]=await Promise.all([metadata(),import('https://esm.sh/@mapbox/vector-tile@2.0.4'),import('https://esm.sh/pbf@4.0.1')]);
   const r=await fetch(meta.tiles[0].replace('{z}',z).replace('{x}',x).replace('{y}',y),{signal});if(!r.ok)throw Error('Ocean tile '+r.status);
   const layer=new VectorTile(new Pbf(new Uint8Array(await r.arrayBuffer()))).layers.water,polys=[];
-  if(layer)for(let i=0;i<layer.length;i++){const f=layer.feature(i);if(f.properties.class!=='ocean')continue;const g=f.toGeoJSON(x,y,z).geometry;for(const p of g.type==='Polygon'?[g.coordinates]:g.type==='MultiPolygon'?g.coordinates:[])if(p[0]?.length>=4)polys.push(p);}
+  if(layer)for(let i=0;i<layer.length;i++){const f=layer.feature(i);if(!['ocean','sea'].includes(f.properties.class))continue;const g=f.toGeoJSON(x,y,z).geometry;for(const p of g.type==='Polygon'?[g.coordinates]:g.type==='MultiPolygon'?g.coordinates:[])if(p[0]?.length>=4)polys.push(p);}
   cache.set(key,polys);if(cache.size>48)cache.delete(cache.keys().next().value);return polys;
  }
  function geometry(polys){
   const ring=r=>C.Cartesian3.fromDegreesArray(r.slice(0,-1).flatMap(p=>p.slice(0,2)));
-  return polys.map(p=>new C.GeometryInstance({geometry:new C.PolygonGeometry({polygonHierarchy:new C.PolygonHierarchy(ring(p[0]),p.slice(1).filter(r=>r.length>=4).map(r=>new C.PolygonHierarchy(ring(r)))),height:.8,vertexFormat:C.EllipsoidSurfaceAppearance.VERTEX_FORMAT,granularity:C.Math.toRadians(.005)})}));
+  return polys.map(p=>new C.GeometryInstance({geometry:new C.PolygonGeometry({polygonHierarchy:new C.PolygonHierarchy(ring(p[0]),p.slice(1).filter(r=>r.length>=4).map(r=>new C.PolygonHierarchy(ring(r)))),height:3,vertexFormat:C.EllipsoidSurfaceAppearance.VERTEX_FORMAT,granularity:C.Math.toRadians(.005)})}));
  }
  async function refresh(){
   if(!enabled()){clear();return;}
@@ -719,8 +720,8 @@ function wireCoastalWaves(v){
    }
   }
  }
- const schedule=()=>{clearTimeout(timer);timer=setTimeout(()=>refresh().catch(e=>{lastKey='';console.warn('Ocean overlay unavailable',e)}),900);};
- v.camera.moveEnd.addEventListener(schedule);
+ const schedule=(delay=350)=>{clearTimeout(timer);timer=setTimeout(async()=>{try{await refresh();}catch(e){lastKey='';console.warn('Ocean overlay unavailable',e);}if(enabled()&&!lastKey)schedule(3000);},delay);};
+ v.camera.moveEnd.addEventListener(()=>schedule());
  let wasEnabled=false;
  v.scene.preRender.addEventListener(()=>{const on=enabled();if(on!==wasEnabled){wasEnabled=on;if(on)schedule();else clear();}});
  document.addEventListener('visibilitychange',()=>{if(document.hidden)clear();else schedule()});
