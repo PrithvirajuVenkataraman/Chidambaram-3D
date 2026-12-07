@@ -670,7 +670,7 @@ startupMicrophone();
 function wireCoastalWaves(v){
  const C=Cesium, cache=new Map(), shown=new Map();let timer,controller,epoch=0,metaPromise,material,lastKey='';
  const clear=()=>{++epoch;controller?.abort();clearTimeout(timer);lastKey='';for(const group of shown.values())for(const p of group)v.scene.primitives.remove(p);shown.clear();};
- const enabled=()=>mode==='photo'&&viewLighting==='day'&&!document.hidden&&!!tiles&&v.camera.positionCartographic.height<18000;
+ const enabled=()=>!surfFailed&&mode==='photo'&&viewLighting==='day'&&!document.hidden&&!!tiles&&v.camera.positionCartographic.height<18000;
  function waveMaterial(){
   if(material)return material;
   material=new C.Material({fabric:{type:'AtlasSurf',uniforms:{time:0.0},source:`
@@ -733,7 +733,7 @@ czm_material czm_getMaterial(czm_materialInput materialInput){
  }
  function surfAppearance(){
   const mat=new C.Material({fabric:{type:'AtlasBreakingSurf',uniforms:{surfTime:0.0},source:`
-czm_material czm_getMaterial(czm_materialInput materialInput){czm_material m=czm_getDefaultMaterial(materialInput);m.diffuse=vec3(surfTime*0.0);return m;}`},translucent:true});
+czm_material czm_getMaterial(czm_materialInput materialInput){czm_material m=czm_getDefaultMaterial(materialInput);m.diffuse=vec3(0.1+0.01*sin(surfTime));return m;}`},translucent:true});
   return new C.Appearance({material:mat,translucent:true,closed:false,renderState:{depthTest:{enabled:true},depthMask:false,cull:{enabled:false},blending:C.BlendingState.ALPHA_BLEND},vertexShaderSource:`
 in vec3 position3DHigh;
 in vec3 position3DLow;
@@ -762,7 +762,8 @@ void main(){
 in float vFoam;
 in float vHeight;
 void main(){
- vec3 water=mix(vec3(0.025,0.28,0.34),vec3(0.95,0.98,1.0),vFoam);
+ czm_materialInput mi; mi.st=vec2(vFoam,vHeight); czm_material baseMaterial=czm_getMaterial(mi);
+ vec3 water=mix(vec3(0.025,0.28,0.34)+baseMaterial.diffuse*0.01,vec3(0.95,0.98,1.0),vFoam);
  out_FragColor=vec4(water,0.55+0.43*vFoam);
 }`});
  }
@@ -791,6 +792,8 @@ void main(){
  const schedule=(delay=350)=>{clearTimeout(timer);timer=setTimeout(async()=>{try{await refresh();}catch(e){lastKey='';console.warn('Ocean overlay unavailable',e);}if(enabled()&&!lastKey)schedule(3000);},delay);};
  v.camera.moveEnd.addEventListener(()=>schedule());
  let wasEnabled=false;
+ let surfFailed=false;
+ v.scene.renderError.addEventListener((scene,error)=>{if(!shown.size||surfFailed)return;surfFailed=true;console.warn('Coastal rendering disabled after GPU error',error);clear();setTimeout(()=>{if(!v.isDestroyed())v.useDefaultRenderLoop=true;},0);});
  v.scene.preRender.addEventListener(()=>{const on=enabled();if(on&&material)material.uniforms.time=performance.now()/1000;if(on)for(const group of shown.values())for(const p of group)if(p.appearance?.material?.uniforms?.surfTime!==undefined)p.appearance.material.uniforms.surfTime=performance.now()/1000;if(on!==wasEnabled){wasEnabled=on;if(on)schedule();else clear();}});
  document.addEventListener('visibilitychange',()=>{if(document.hidden)clear();else schedule()});
 }
