@@ -674,9 +674,9 @@ function wireCoastalWaves(v){
  function waveMaterial(){
   if(material)return material;
   material=new C.Material({fabric:{type:'AtlasSurf',uniforms:{time:0.0},source:`
-czm_material czm_getMaterial(czm_materialInput input){
- czm_material m=czm_getDefaultMaterial(input);
- vec2 p=input.st;
+czm_material czm_getMaterial(czm_materialInput materialInput){
+ czm_material m=czm_getDefaultMaterial(materialInput);
+ vec2 p=materialInput.st;
  float phase=p.x*95.0+p.y*43.0-time*1.8;
  float secondary=p.x*163.0-p.y*79.0-time*2.4;
  float crest=sin(phase+0.28*sin(secondary));
@@ -733,7 +733,7 @@ czm_material czm_getMaterial(czm_materialInput input){
  }
  function surfAppearance(){
   const mat=new C.Material({fabric:{type:'AtlasBreakingSurf',uniforms:{surfTime:0.0},source:`
-czm_material czm_getMaterial(czm_materialInput input){czm_material m=czm_getDefaultMaterial(input);m.diffuse=vec3(surfTime*0.0);return m;}`},translucent:true});
+czm_material czm_getMaterial(czm_materialInput materialInput){czm_material m=czm_getDefaultMaterial(materialInput);m.diffuse=vec3(surfTime*0.0);return m;}`},translucent:true});
   return new C.Appearance({material:mat,translucent:true,closed:false,renderState:{depthTest:{enabled:true},depthMask:false,cull:{enabled:false},blending:C.BlendingState.ALPHA_BLEND},vertexShaderSource:`
 in vec3 position3DHigh;
 in vec3 position3DLow;
