@@ -402,7 +402,7 @@ function startQualityMonitor(v){
  if(slow>=2&&i>0){effectiveQuality=qualityLevels[i-1];lastChange=now;applyGraphics()}
  else if(fast>=3&&i<cap){effectiveQuality=qualityLevels[i+1];lastChange=now;applyGraphics()}
  });
- v.scene.canvas.addEventListener('webglcontextlost',()=>{if(qualityChoice==='auto'){effectiveQuality='performance';applyGraphics()}});
+ v.scene.canvas.addEventListener('webglcontextlost',e=>{e.preventDefault();v.useDefaultRenderLoop=false;status('Graphics context lost. Switch to the aerial map or reload to recover.');if(!photoBusy&&mode==='photo')standard();});
 }
 
 
@@ -475,7 +475,7 @@ function configureCamera(v){
  const canvas=v.scene.canvas;
  canvas.style.touchAction='none';
  canvas.addEventListener('contextmenu',e=>e.preventDefault());
- canvas.addEventListener('pointerdown',()=>{v.camera.cancelFlight();c.enableInputs=true;});
+ canvas.addEventListener('pointerdown',()=>{++starFlightEpoch;v.camera.cancelFlight();c.enableInputs=true;});
  // Precision trackpads emit small fractional wheel deltas; Chromium pinch
  // emits ctrlKey+wheel, which Cesium's unmodified wheel binding can miss.
  let pendingZoom=0,pendingPan=0,frame=0,safariGesture=false,lastSafariScale=1;
@@ -502,7 +502,7 @@ function configureCamera(v){
    if(mode!=='photo')return;
    e.preventDefault();e.stopImmediatePropagation();
    if(safariGesture)return;
-   v.camera.cancelFlight();c.enableInputs=true;
+   ++starFlightEpoch;v.camera.cancelFlight();c.enableInputs=true;
    const unit=e.deltaMode===1?16:e.deltaMode===2?canvas.clientHeight:1;
    const dx=e.deltaX*unit,dy=e.deltaY*unit;
    // Two-finger vertical scrolling zooms, horizontal scrolling pans.
@@ -512,11 +512,11 @@ function configureCamera(v){
    else enqueue(-dy,dx);
  },{passive:false,capture:true});
  // Safari desktop can deliver GestureEvents instead of ctrl-wheel.
- canvas.addEventListener('gesturestart',e=>{if(mode!=='photo')return;e.preventDefault();safariGesture=true;lastSafariScale=1;v.camera.cancelFlight();},{passive:false});
+ canvas.addEventListener('gesturestart',e=>{if(mode!=='photo')return;e.preventDefault();safariGesture=true;lastSafariScale=1;++starFlightEpoch;v.camera.cancelFlight();},{passive:false});
  canvas.addEventListener('gesturechange',e=>{if(mode!=='photo'||!safariGesture)return;e.preventDefault();const scale=Number(e.scale);if(scale>0&&Number.isFinite(scale)){enqueue(Math.log(scale/lastSafariScale)*400);lastSafariScale=scale;}},{passive:false});
  canvas.addEventListener('gestureend',e=>{if(!safariGesture)return;e.preventDefault();safariGesture=false;lastSafariScale=1;},{passive:false});
  window.addEventListener('blur',()=>{safariGesture=false;lastSafariScale=1;});
- v.camera.moveEnd.addEventListener(()=>{if(mode!=='photo')return;const p=v.camera.positionCartographic;if(p)$('locationPill').textContent=Cesium.Math.toDegrees(p.latitude).toFixed(4)+'° N · '+Math.abs(Cesium.Math.toDegrees(p.longitude)).toFixed(4)+'° W';});
+ v.camera.moveEnd.addEventListener(()=>{if(mode!=='photo')return;const p=v.camera.positionCartographic;if(p)$('locationPill').textContent=Math.abs(Cesium.Math.toDegrees(p.latitude)).toFixed(4)+'° '+(p.latitude<0?'S':'N')+' · '+Math.abs(Cesium.Math.toDegrees(p.longitude)).toFixed(4)+'° '+(p.longitude<0?'W':'E');});
 }
 let aerialEnabled=true;
 function setAerial(enabled){
@@ -566,7 +566,8 @@ function syncViewport(){
  if(mode==='map')map?.resize();else if(viewer){viewer.resize();viewer.scene.requestRender();}
  });
 }
-window.addEventListener('resize',()=>{syncViewport();if(viewer)applyGraphics()});
+let graphicsResizeTimer;window.addEventListener('resize',()=>{syncViewport();clearTimeout(graphicsResizeTimer);graphicsResizeTimer=setTimeout(()=>{if(viewer&&mode==='photo')applyGraphics()},180)});
+document.addEventListener('visibilitychange',()=>{if(viewer&&mode==='photo'&&!photoBusy){viewer.useDefaultRenderLoop=!document.hidden;if(!document.hidden)viewer.scene.requestRender();}});
 window.visualViewport?.addEventListener('resize',syncViewport);
 window.visualViewport?.addEventListener('scroll',syncViewport);
 window.addEventListener('orientationchange',syncViewport);
