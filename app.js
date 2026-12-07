@@ -664,12 +664,12 @@ if(voiceButton)voiceButton.onclick=()=>{
 };
 startupMicrophone();
 (async()=>{try{const response=await fetch('/api/cesium-config',{cache:'no-store'});if(!response.ok)return;const data=await response.json();if(typeof data.token==='string'&&data.token.trim()){configuredToken=data.token.trim();await photo(configuredToken,{automatic:true});}}catch(e){/* Local static hosting still supports manual entry. */}finally{if(mode!=='photo'&&!map)mapInit();}})();
-})();
+
 
 /* Ocean-only overlay: OpenMapTiles water polygons, never a rectangular sea plane. */
 function wireCoastalWaves(v){
  const C=Cesium, cache=new Map(), shown=new Map();let timer,controller,epoch=0,metaPromise,material,lastKey='';
- const clear=()=>{++epoch;controller?.abort();clearTimeout(timer);lastKey='';for(const p of shown.values())v.scene.primitives.remove(p);shown.clear();};
+ const clear=()=>{++epoch;controller?.abort();clearTimeout(timer);lastKey='';for(const group of shown.values())for(const p of group)v.scene.primitives.remove(p);shown.clear();};
  const enabled=()=>mode==='photo'&&viewLighting==='day'&&!document.hidden&&!!tiles&&v.camera.positionCartographic.height<18000;
  function waveMaterial(){
   if(material)return material;
@@ -702,9 +702,73 @@ czm_material czm_getMaterial(czm_materialInput input){
   if(layer)for(let i=0;i<layer.length;i++){const f=layer.feature(i);if(!['ocean','sea'].includes(f.properties.class))continue;const g=f.toGeoJSON(x,y,z).geometry;for(const p of g.type==='Polygon'?[g.coordinates]:g.type==='MultiPolygon'?g.coordinates:[])if(p[0]?.length>=4)polys.push(p);}
   cache.set(key,polys);if(cache.size>48)cache.delete(cache.keys().next().value);return polys;
  }
+ function surfGeometry(polys,z,tx,ty){
+  const n=2**z,west=tx/n*360-180,east=(tx+1)/n*360-180;
+  const tileLat=y=>Math.atan(Math.sinh(Math.PI*(1-2*y/n)))*180/Math.PI;
+  const north=tileLat(ty),south=tileLat(ty+1);
+  const positions=[],normals=[],uv=[],indices=[];
+  const inside=(p,r)=>{let hit=false;for(let i=0,j=r.length-1;i<r.length;j=i++){const a=r[i],b=r[j];if((a[1]>p[1])!==(b[1]>p[1])&&p[0]<(b[0]-a[0])*(p[1]-a[1])/(b[1]-a[1])+a[0])hit=!hit;}return hit;};
+  for(const poly of polys)for(const ring of poly){
+   for(let i=1;i<ring.length;i++){
+    const a=ring[i-1],b=ring[i],eps=0.00003;
+    if([west,east].some(q=>Math.abs(a[0]-q)<eps&&Math.abs(b[0]-q)<eps)||[north,south].some(q=>Math.abs(a[1]-q)<eps&&Math.abs(b[1]-q)<eps))continue;
+    const cos=Math.max(.1,Math.cos((a[1]+b[1])*Math.PI/360)),dx=(b[0]-a[0])*111320*cos,dy=(b[1]-a[1])*111320,L=Math.hypot(dx,dy);if(L<3)continue;
+    let nx=-dy/L,ny=dx/L;const mid=[(a[0]+b[0])/2,(a[1]+b[1])/2];
+    const wet=(p)=>inside(p,poly[0])&&!poly.slice(1).some(r=>inside(p,r));
+    const test=(sign)=>wet([mid[0]+sign*nx*5/(111320*cos),mid[1]+sign*ny*5/111320]);
+    if(!test(1)){if(!test(-1))continue;nx=-nx;ny=-ny;}
+    const cols=Math.min(100,Math.ceil(L/8)),rows=40,base=positions.length/3;
+    if(base+((cols+1)*(rows+1))>55000)break;
+    for(let j=0;j<=cols;j++){
+     const f=j/cols,lon=a[0]+(b[0]-a[0])*f,lat=a[1]+(b[1]-a[1])*f;
+     const origin=C.Cartesian3.fromDegrees(lon,lat,3),off=C.Cartesian3.fromDegrees(lon+nx/(111320*cos),lat+ny/111320,3);
+     const dir=C.Cartesian3.normalize(C.Cartesian3.subtract(off,origin,new C.Cartesian3()),new C.Cartesian3());
+     for(let k=0;k<=rows;k++){const d=2+k;const p=C.Cartesian3.fromDegrees(lon+nx*d/(111320*cos),lat+ny*d/111320,3);positions.push(p.x,p.y,p.z);normals.push(dir.x,dir.y,dir.z);uv.push(j*L/cols,d);}
+    }
+    for(let j=0;j<cols;j++)for(let k=0;k<rows;k++){const q=base+j*(rows+1)+k;indices.push(q,q+1,q+rows+1,q+1,q+rows+2,q+rows+1);}
+   }
+  }
+  if(!indices.length)return null;
+  return new C.Geometry({attributes:{position:new C.GeometryAttribute({componentDatatype:C.ComponentDatatype.DOUBLE,componentsPerAttribute:3,values:new Float64Array(positions)}),normal:new C.GeometryAttribute({componentDatatype:C.ComponentDatatype.FLOAT,componentsPerAttribute:3,values:new Float32Array(normals)}),st:new C.GeometryAttribute({componentDatatype:C.ComponentDatatype.FLOAT,componentsPerAttribute:2,values:new Float32Array(uv)})},indices:new Uint16Array(indices),primitiveType:C.PrimitiveType.TRIANGLES,boundingSphere:C.BoundingSphere.fromVertices(positions)});
+ }
+ function surfAppearance(){
+  const mat=new C.Material({fabric:{type:'AtlasBreakingSurf',uniforms:{surfTime:0.0},source:`
+czm_material czm_getMaterial(czm_materialInput input){czm_material m=czm_getDefaultMaterial(input);m.diffuse=vec3(surfTime*0.0);return m;}`},translucent:true});
+  return new C.Appearance({material:mat,translucent:true,closed:false,renderState:{depthTest:{enabled:true},depthMask:false,cull:{enabled:false},blending:C.BlendingState.ALPHA_BLEND},vertexShaderSource:`
+in vec3 position3DHigh;
+in vec3 position3DLow;
+in vec3 normal;
+in vec2 st;
+in float batchId;
+uniform float surfTime;
+out float vFoam;
+out float vHeight;
+void main(){
+ vec4 p=czm_computePosition();
+ vec3 up=normalize(position3DHigh+position3DLow);
+ float d=st.y;
+ float envelope=smoothstep(2.0,7.0,d)*(1.0-smoothstep(22.0,42.0,d));
+ float phase=d*0.52+surfTime*2.5+0.16*sin(st.x*0.09);
+ float crest=sin(phase);
+ float amp=1.65*envelope;
+ float curl=amp*1.35*cos(phase);
+ float h=amp*(crest+0.18*sin(2.0*phase));
+ vec3 displacement=up*h+normal*curl;
+ p.xyz+=displacement;
+ vFoam=smoothstep(0.65,0.96,crest)*envelope;
+ vHeight=h;
+ gl_Position=czm_modelViewProjectionRelativeToEye*p;
+}`,fragmentShaderSource:`
+in float vFoam;
+in float vHeight;
+void main(){
+ vec3 water=mix(vec3(0.025,0.28,0.34),vec3(0.95,0.98,1.0),vFoam);
+ out_FragColor=vec4(water,0.55+0.43*vFoam);
+}`});
+ }
  function geometry(polys){
   const ring=r=>C.Cartesian3.fromDegreesArray(r.slice(0,-1).flatMap(p=>p.slice(0,2)));
-  return polys.map(p=>new C.GeometryInstance({geometry:new C.PolygonGeometry({polygonHierarchy:new C.PolygonHierarchy(ring(p[0]),p.slice(1).filter(r=>r.length>=4).map(r=>new C.PolygonHierarchy(ring(r)))),height:3,vertexFormat:C.EllipsoidSurfaceAppearance.VERTEX_FORMAT,granularity:C.Math.toRadians(.005)})}));
+  return polys.map(p=>new C.GeometryInstance({geometry:new C.PolygonGeometry({polygonHierarchy:new C.PolygonHierarchy(ring(p[0]),p.slice(1).filter(r=>r.length>=4).map(r=>new C.PolygonHierarchy(ring(r)))),height:2.8,vertexFormat:C.EllipsoidSurfaceAppearance.VERTEX_FORMAT,granularity:C.Math.toRadians(.005)})}));
  }
  async function refresh(){
   if(!enabled()){clear();return;}
@@ -715,18 +779,20 @@ czm_material czm_getMaterial(czm_materialInput input){
   controller?.abort();controller=new AbortController();const signal=controller.signal,e=++epoch;
   const jobs=[];for(let dx=-1;dx<=1;dx++)for(let dy=-1;dy<=1;dy++)if(y+dy>=0&&y+dy<n)jobs.push([(x+dx+n)%n,y+dy]);
   const wanted=new Set(jobs.map(([a,b])=>z+'/'+a+'/'+b));
-  for(const [k,primitive] of shown)if(!wanted.has(k)){v.scene.primitives.remove(primitive);shown.delete(k);}
+  for(const [k,primitive] of shown)if(!wanted.has(k)){for(const p of primitive)v.scene.primitives.remove(p);shown.delete(k);}
   for(let i=0;i<jobs.length;i+=3){
    const results=await Promise.allSettled(jobs.slice(i,i+3).map(async([a,b])=>({k:z+'/'+a+'/'+b,polys:await tilePolygons(z,a,b,signal)})));
    if(e!==epoch||signal.aborted||!enabled())return;
    for(const result of results){if(result.status==='rejected'){lastKey='';continue;}const {k,polys}=result.value;if(shown.has(k)||!polys.length)continue;
-    try{const primitive=new C.Primitive({geometryInstances:geometry(polys),appearance:new C.EllipsoidSurfaceAppearance({aboveGround:true,material:waveMaterial(),translucent:true}),asynchronous:true});v.scene.primitives.add(primitive);shown.set(k,primitive);}catch(err){console.warn('Ocean geometry skipped',err);}
+    try{const primitive=new C.Primitive({geometryInstances:geometry(polys),appearance:new C.EllipsoidSurfaceAppearance({aboveGround:true,material:waveMaterial(),translucent:true}),asynchronous:true});v.scene.primitives.add(primitive);const group=[primitive];shown.set(k,group);const [tz,tx,ty]=k.split('/').map(Number);const mesh=surfGeometry(polys,tz,tx,ty);if(mesh){const surf=new C.Primitive({geometryInstances:new C.GeometryInstance({geometry:mesh}),appearance:surfAppearance(),asynchronous:false,compressVertices:false});v.scene.primitives.add(surf);group.push(surf);}}catch(err){console.warn('Ocean geometry skipped',err);}
    }
   }
  }
  const schedule=(delay=350)=>{clearTimeout(timer);timer=setTimeout(async()=>{try{await refresh();}catch(e){lastKey='';console.warn('Ocean overlay unavailable',e);}if(enabled()&&!lastKey)schedule(3000);},delay);};
  v.camera.moveEnd.addEventListener(()=>schedule());
  let wasEnabled=false;
- v.scene.preRender.addEventListener(()=>{const on=enabled();if(on&&material)material.uniforms.time=performance.now()/1000;if(on!==wasEnabled){wasEnabled=on;if(on)schedule();else clear();}});
+ v.scene.preRender.addEventListener(()=>{const on=enabled();if(on&&material)material.uniforms.time=performance.now()/1000;if(on)for(const group of shown.values())for(const p of group)if(p.appearance?.material?.uniforms?.surfTime!==undefined)p.appearance.material.uniforms.surfTime=performance.now()/1000;if(on!==wasEnabled){wasEnabled=on;if(on)schedule();else clear();}});
  document.addEventListener('visibilitychange',()=>{if(document.hidden)clear();else schedule()});
 }
+
+})();
