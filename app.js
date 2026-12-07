@@ -526,7 +526,7 @@ function setAerial(enabled){
  if(map?.getLayer('usgs-aerial-layer'))map.setLayoutProperty('usgs-aerial-layer','visibility',aerialEnabled?'visible':'none');
  if(mode==='map'&&aerialEnabled){$('dataNotice').textContent='USGS aerial imagery with mapped buildings and road labels. Capture dates vary.';chip('AERIAL MAP');}
 }
-async function photo(provided,{automatic=false}={}){if(photoBusy)return;const token=typeof provided==='string'?provided:$('ionToken').value.trim();if(!token){$('modalStatus').textContent='Enter a scoped Cesium ion token.';return}photoBusy=true;photoWarming=true;clearTimeout(roadTimer);clearTimeout(poiTimer);roadAbort?.abort();poiAbort?.abort();$('startCesium').disabled=true;$('modalStatus').textContent='Connecting to photo-textured 3D tiles…';chip('CONNECTING PHOTO 3D');try{await loadCesium();Cesium.Ion.defaultAccessToken=token;if(!viewer){$('cesium').hidden=false;viewer=new Cesium.Viewer('cesium',{globe:new Cesium.Globe(Cesium.Ellipsoid.WGS84),baseLayer:false,animation:false,timeline:false,geocoder:false,homeButton:false,navigationHelpButton:false,sceneModePicker:false,baseLayerPicker:false,fullscreenButton:false,infoBox:false,selectionIndicator:false,requestRenderMode:false,scene3DOnly:true,shadows:false});viewer.scene.globe.show=false;configureCamera(viewer);wirePhotoLabels(viewer);wireTraffic(viewer);startQualityMonitor(viewer);applyGraphics();}
+async function photo(provided,{automatic=false}={}){if(photoBusy)return;const token=typeof provided==='string'?provided:$('ionToken').value.trim();if(!token){$('modalStatus').textContent='Enter a scoped Cesium ion token.';return}photoBusy=true;photoWarming=true;clearTimeout(roadTimer);clearTimeout(poiTimer);roadAbort?.abort();poiAbort?.abort();$('startCesium').disabled=true;$('modalStatus').textContent='Connecting to photo-textured 3D tiles…';chip('CONNECTING PHOTO 3D');try{await loadCesium();Cesium.Ion.defaultAccessToken=token;if(!viewer){$('cesium').hidden=false;viewer=new Cesium.Viewer('cesium',{globe:new Cesium.Globe(Cesium.Ellipsoid.WGS84),baseLayer:false,animation:false,timeline:false,geocoder:false,homeButton:false,navigationHelpButton:false,sceneModePicker:false,baseLayerPicker:false,fullscreenButton:false,infoBox:false,selectionIndicator:false,requestRenderMode:false,scene3DOnly:true,shadows:false});viewer.scene.globe.show=false;configureCamera(viewer);wirePhotoLabels(viewer);wireTraffic(viewer);wireCoastalWaves(viewer);startQualityMonitor(viewer);applyGraphics();}
 if(tiles){viewer.scene.primitives.remove(tiles);tiles=null}tiles=await Cesium.createGooglePhotorealistic3DTileset({maximumScreenSpaceError:Math.max(24,currentGraphics().sse),cacheBytes:currentGraphics().cache*1048576,maximumCacheOverflowBytes:currentGraphics().overflow*1048576});viewer.scene.primitives.add(tiles);applyGraphics();tiles.maximumScreenSpaceError=Math.max(24,currentGraphics().sse);$('map').hidden=true;$('cesium').hidden=false;mode='photo';$('aerialMode').classList.remove('selected');$('standardMode').classList.remove('selected');$('photorealMode').classList.add('selected');$('dataNotice').textContent='';chip('PHOTO 3D ACTIVE');status('Streaming photorealistic tiles.');$('ionToken').value='';modal(false);viewer.useDefaultRenderLoop=true;viewer.resize();jump(active);applyNight();const startupTiles=tiles;let finished=false;let removeReady;const finish=()=>{if(finished)return;finished=true;removeReady?.();if(tiles!==startupTiles)return;photoWarming=false;if(mode==='photo'){applyGraphics();schedulePOIs();}};removeReady=startupTiles.initialTilesLoaded.addEventListener(()=>setTimeout(finish,350));setTimeout(finish,4500);}catch(e){photoWarming=false;mode='map';if(viewer)viewer.useDefaultRenderLoop=false;$('cesium').hidden=true;$('map').hidden=false;$('modalStatus').textContent='Photorealistic mode unavailable: '+e.message;chip('PHOTO 3D UNAVAILABLE');status('Photorealistic mode could not start. Standard map remains available.');if(!automatic){modal(true);$('modalStatus').textContent='Photorealistic mode unavailable. Check token permissions, allowed URLs and quota.';}}finally{photoBusy=false;$('startCesium').disabled=false}}
 function standard(){if(photoBusy)return;sceneStageEpoch++;sceneStageReady=false;clearTraffic();photoWarming=false;if(!map)mapInit();aerialEnabled=false;$('aerialMode').classList.remove('selected');if(map?.getLayer('usgs-aerial-layer'))map.setLayoutProperty('usgs-aerial-layer','visibility','visible');if(viewLighting!=='day'){viewLighting='day';applyNight();}if(viewer){viewer.camera.cancelFlight();viewer.useDefaultRenderLoop=false;}mode='map';$('map').hidden=false;$('cesium').hidden=true;$('standardMode').classList.remove('selected');$('photorealMode').classList.remove('selected');$('dataNotice').textContent='Mapped 3D footprints. Heights may be estimated.';chip(ready?'3D MAP READY':'STARTING MAP');map?.resize();jump(active);applyNight();schedulePOIs()}
 Object.assign(places,{"london":["London, UK",-0.1276,51.5072,16],"edinburgh":["Edinburgh, UK",-3.1883,55.9533,16],"manchester":["Manchester, UK",-2.2426,53.4808,16],"dublin":["Dublin, Ireland",-6.2603,53.3498,16],"towerbridge":["Tower Bridge, London",-0.0754,51.5055,16],"paris":["Paris, France",2.3522,48.8566,16],"eiffel":["Eiffel Tower, Paris",2.2945,48.8584,16],"lyon":["Lyon, France",4.8357,45.764,16],"amsterdam":["Amsterdam, Netherlands",4.9041,52.3676,16],"brussels":["Brussels, Belgium",4.3517,50.8503,16],"berlin":["Berlin, Germany",13.405,52.52,16],"munich":["Munich, Germany",11.582,48.1351,16],"hamburg":["Hamburg, Germany",9.9937,53.5511,16],"frankfurt":["Frankfurt, Germany",8.6821,50.1109,16],"zurich":["Zurich, Switzerland",8.5417,47.3769,16],"vienna":["Vienna, Austria",16.3738,48.2082,16],"rome":["Rome, Italy",12.4964,41.9028,16],"colosseum":["Colosseum, Rome",12.4922,41.8902,16],"milan":["Milan, Italy",9.19,45.4642,16],"venice":["Venice, Italy",12.3155,45.4408,16],"florence":["Florence, Italy",11.2558,43.7696,16],"barcelona":["Barcelona, Spain",2.1734,41.3851,16],"madrid":["Madrid, Spain",-3.7038,40.4168,16],"lisbon":["Lisbon, Portugal",-9.1393,38.7223,16],"athens":["Athens, Greece",23.7275,37.9838,16],"copenhagen":["Copenhagen, Denmark",12.5683,55.6761,16],"stockholm":["Stockholm, Sweden",18.0686,59.3293,16],"oslo":["Oslo, Norway",10.7522,59.9139,16],"helsinki":["Helsinki, Finland",24.9384,60.1699,16],"prague":["Prague, Czechia",14.4378,50.0755,16],"warsaw":["Warsaw, Poland",21.0122,52.2297,16],"budapest":["Budapest, Hungary",19.0402,47.4979,16],"tallinn":["Tallinn, Estonia",24.7536,59.437,16],"riga":["Riga, Latvia",24.1052,56.9496,16],"vilnius":["Vilnius, Lithuania",25.2797,54.6872,16],"bucharest":["Bucharest, Romania",26.1025,44.4268,16]});
@@ -664,3 +664,64 @@ if(voiceButton)voiceButton.onclick=()=>{
 startupMicrophone();
 (async()=>{try{const response=await fetch('/api/cesium-config',{cache:'no-store'});if(!response.ok)return;const data=await response.json();if(typeof data.token==='string'&&data.token.trim()){configuredToken=data.token.trim();await photo(configuredToken,{automatic:true});}}catch(e){/* Local static hosting still supports manual entry. */}finally{if(mode!=='photo'&&!map)mapInit();}})();
 })();
+
+/* Ocean-only overlay: OpenMapTiles water polygons, never a rectangular sea plane. */
+function wireCoastalWaves(v){
+ const C=Cesium, cache=new Map(), shown=new Map();let timer,controller,epoch=0,metaPromise,material,lastKey='';
+ const clear=()=>{++epoch;controller?.abort();clearTimeout(timer);lastKey='';for(const p of shown.values())v.scene.primitives.remove(p);shown.clear();};
+ const enabled=()=>mode==='photo'&&viewLighting==='day'&&!document.hidden&&!!tiles&&v.camera.positionCartographic.height<18000;
+ function waveMaterial(){
+  if(material)return material;
+  // Procedural periodic normal texture, no remote texture or extra API.
+  const canvas=document.createElement('canvas');canvas.width=canvas.height=128;
+  const ctx=canvas.getContext('2d'),im=ctx.createImageData(128,128);
+  for(let y=0;y<128;y++)for(let x=0;x<128;x++){
+   const u=x*Math.PI/64,w=y*Math.PI/64;
+   const dx=.28*Math.cos(3*u+2*w)+.12*Math.cos(7*u-4*w);
+   const dy=.19*Math.cos(3*u+2*w)-.07*Math.cos(7*u-4*w);
+   const n=Math.hypot(dx,dy,1),i=(y*128+x)*4;
+   im.data[i]=128-127*dx/n;im.data[i+1]=128-127*dy/n;im.data[i+2]=128+127/n;im.data[i+3]=255;
+  }ctx.putImageData(im,0,0);
+  material=C.Material.fromType('Water',{baseWaterColor:new C.Color(.035,.19,.26,.42),blendColor:new C.Color(.07,.25,.31,.38),normalMap:canvas,frequency:1800,animationSpeed:.012,amplitude:1.1,specularIntensity:.28});
+  return material;
+ }
+ async function metadata(){
+  if(!metaPromise)metaPromise=(async()=>{const s=await fetch('https://tiles.openfreemap.org/styles/liberty').then(r=>{if(!r.ok)throw Error('Ocean style unavailable');return r.json()});const src=s.sources.openmaptiles||Object.values(s.sources).find(x=>x.type==='vector');return src.tiles?src:fetch(src.url).then(r=>{if(!r.ok)throw Error('Ocean metadata unavailable');return r.json()});})().catch(e=>{metaPromise=null;throw e});
+  return metaPromise;
+ }
+ async function tilePolygons(z,x,y,signal){
+  const key=z+'/'+x+'/'+y;if(cache.has(key))return cache.get(key);
+  const [meta,{VectorTile},{default:Pbf}]=await Promise.all([metadata(),import('https://esm.sh/@mapbox/vector-tile@2.0.4'),import('https://esm.sh/pbf@4.0.1')]);
+  const r=await fetch(meta.tiles[0].replace('{z}',z).replace('{x}',x).replace('{y}',y),{signal});if(!r.ok)throw Error('Ocean tile '+r.status);
+  const layer=new VectorTile(new Pbf(new Uint8Array(await r.arrayBuffer()))).layers.water,polys=[];
+  if(layer)for(let i=0;i<layer.length;i++){const f=layer.feature(i);if(f.properties.class!=='ocean')continue;const g=f.toGeoJSON(x,y,z).geometry;for(const p of g.type==='Polygon'?[g.coordinates]:g.type==='MultiPolygon'?g.coordinates:[])if(p[0]?.length>=4)polys.push(p);}
+  cache.set(key,polys);if(cache.size>48)cache.delete(cache.keys().next().value);return polys;
+ }
+ function geometry(polys){
+  const ring=r=>C.Cartesian3.fromDegreesArray(r.slice(0,-1).flatMap(p=>p.slice(0,2)));
+  return polys.map(p=>new C.GeometryInstance({geometry:new C.PolygonGeometry({polygonHierarchy:new C.PolygonHierarchy(ring(p[0]),p.slice(1).filter(r=>r.length>=4).map(r=>new C.PolygonHierarchy(ring(r)))),height:.8,vertexFormat:C.EllipsoidSurfaceAppearance.VERTEX_FORMAT,granularity:C.Math.toRadians(.005)})}));
+ }
+ async function refresh(){
+  if(!enabled()){clear();return;}
+  const p=viewCenter();if(!p||Math.abs(p.lat)>85)return;
+  const h=v.camera.positionCartographic.height,z=h<2500?14:h<7000?13:12,n=2**z;
+  const x=Math.floor((p.lon+180)/360*n),y=Math.floor((1-Math.asinh(Math.tan(p.lat*Math.PI/180))/Math.PI)/2*n);
+  const key=z+'/'+x+'/'+y;if(key===lastKey)return;lastKey=key;
+  controller?.abort();controller=new AbortController();const signal=controller.signal,e=++epoch;
+  const jobs=[];for(let dx=-1;dx<=1;dx++)for(let dy=-1;dy<=1;dy++)if(y+dy>=0&&y+dy<n)jobs.push([(x+dx+n)%n,y+dy]);
+  const wanted=new Set(jobs.map(([a,b])=>z+'/'+a+'/'+b));
+  for(const [k,primitive] of shown)if(!wanted.has(k)){v.scene.primitives.remove(primitive);shown.delete(k);}
+  for(let i=0;i<jobs.length;i+=3){
+   const results=await Promise.allSettled(jobs.slice(i,i+3).map(async([a,b])=>({k:z+'/'+a+'/'+b,polys:await tilePolygons(z,a,b,signal)})));
+   if(e!==epoch||signal.aborted||!enabled())return;
+   for(const result of results){if(result.status==='rejected'){lastKey='';continue;}const {k,polys}=result.value;if(shown.has(k)||!polys.length)continue;
+    try{const primitive=new C.Primitive({geometryInstances:geometry(polys),appearance:new C.EllipsoidSurfaceAppearance({aboveGround:true,material:waveMaterial(),translucent:true}),asynchronous:true});v.scene.primitives.add(primitive);shown.set(k,primitive);}catch(err){console.warn('Ocean geometry skipped',err);}
+   }
+  }
+ }
+ const schedule=()=>{clearTimeout(timer);timer=setTimeout(()=>refresh().catch(e=>{lastKey='';console.warn('Ocean overlay unavailable',e)}),900);};
+ v.camera.moveEnd.addEventListener(schedule);
+ let wasEnabled=false;
+ v.scene.preRender.addEventListener(()=>{const on=enabled();if(on!==wasEnabled){wasEnabled=on;if(on)schedule();else clear();}});
+ document.addEventListener('visibilitychange',()=>{if(document.hidden)clear();else schedule()});
+}
