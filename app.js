@@ -673,17 +673,21 @@ function wireCoastalWaves(v){
  const enabled=()=>mode==='photo'&&viewLighting==='day'&&!document.hidden&&!!tiles&&v.camera.positionCartographic.height<18000;
  function waveMaterial(){
   if(material)return material;
-  // Procedural periodic normal texture, no remote texture or extra API.
-  const canvas=document.createElement('canvas');canvas.width=canvas.height=128;
-  const ctx=canvas.getContext('2d'),im=ctx.createImageData(128,128);
-  for(let y=0;y<128;y++)for(let x=0;x<128;x++){
-   const u=x*Math.PI/64,w=y*Math.PI/64;
-   const dx=.28*Math.cos(3*u+2*w)+.12*Math.cos(7*u-4*w);
-   const dy=.19*Math.cos(3*u+2*w)-.07*Math.cos(7*u-4*w);
-   const n=Math.hypot(dx,dy,1),i=(y*128+x)*4;
-   im.data[i]=128-127*dx/n;im.data[i+1]=128-127*dy/n;im.data[i+2]=128+127/n;im.data[i+3]=255;
-  }ctx.putImageData(im,0,0);
-  material=C.Material.fromType('Water',{baseWaterColor:new C.Color(.035,.19,.26,.42),blendColor:new C.Color(.07,.25,.31,.38),normalMap:canvas,frequency:180,animationSpeed:.018,amplitude:2.0,specularIntensity:.65});
+  material=new C.Material({fabric:{type:'AtlasSurf',uniforms:{time:0.0},source:`
+czm_material czm_getMaterial(czm_materialInput input){
+ czm_material m=czm_getDefaultMaterial(input);
+ vec2 p=input.st;
+ float phase=p.x*95.0+p.y*43.0-time*1.8;
+ float secondary=p.x*163.0-p.y*79.0-time*2.4;
+ float crest=sin(phase+0.28*sin(secondary));
+ float foam=smoothstep(0.82,0.99,crest)*smoothstep(-0.45,0.65,sin(secondary));
+ m.diffuse=mix(vec3(0.035,0.22,0.29),vec3(0.83,0.94,0.96),foam);
+ m.normal=normalize(vec3(0.24*cos(phase),0.14*cos(secondary),1.0));
+ m.specular=0.55;
+ m.shininess=32.0;
+ m.alpha=mix(0.68,0.94,foam);
+ return m;
+}`},translucent:true});
   return material;
  }
  async function metadata(){
@@ -723,6 +727,6 @@ function wireCoastalWaves(v){
  const schedule=(delay=350)=>{clearTimeout(timer);timer=setTimeout(async()=>{try{await refresh();}catch(e){lastKey='';console.warn('Ocean overlay unavailable',e);}if(enabled()&&!lastKey)schedule(3000);},delay);};
  v.camera.moveEnd.addEventListener(()=>schedule());
  let wasEnabled=false;
- v.scene.preRender.addEventListener(()=>{const on=enabled();if(on!==wasEnabled){wasEnabled=on;if(on)schedule();else clear();}});
+ v.scene.preRender.addEventListener(()=>{const on=enabled();if(on&&material)material.uniforms.time=performance.now()/1000;if(on!==wasEnabled){wasEnabled=on;if(on)schedule();else clear();}});
  document.addEventListener('visibilitychange',()=>{if(document.hidden)clear();else schedule()});
 }
