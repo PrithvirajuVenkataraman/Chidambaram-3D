@@ -20,3 +20,21 @@ test('startup, nested destinations, panels and scroll containment',async({page})
  if(dock.width>dock.client)expect(dock.left).toBeGreaterThan(0);
  expect(errors).toEqual([]);
 });
+
+test('live photorealistic stargazing at every Joshua Tree spot',async({page},testInfo)=>{
+ test.setTimeout(240000);
+ const errors=[];page.on('pageerror',e=>errors.push(e.message));
+ await page.goto('https://aerialview.vercel.app/',{waitUntil:'domcontentloaded'});
+ await expect(page.locator('#cesium canvas').first()).toBeVisible({timeout:60000});
+ for(const name of ['Hidden Valley','Skull Rock','Arch Rock','Cholla Cactus Garden','Keys View','Jumbo Rocks','Barker Dam']){
+  await page.locator('#openPanel').click();
+  const outer=page.locator('#stargaze');if(!(await outer.getAttribute('open')!==null))await outer.locator(':scope > summary').click();
+  const inner=page.locator('#starDestinations details');if(await inner.getAttribute('open')===null)await inner.locator('summary').click();
+  await inner.getByRole('button',{name:new RegExp(name)}).click();
+  await page.waitForTimeout(6500);
+  await expect(page.locator('#cesium canvas').first()).toBeVisible();
+  await expect(page.locator('[data-lighting="stargaze"]')).toHaveAttribute('aria-pressed','true');
+  await testInfo.attach(name,{body:await page.screenshot(),contentType:'image/png'});
+  expect(errors).toEqual([]);
+ }
+});
