@@ -10,7 +10,6 @@ jobs:
           node-version: 22
       - run: npm test
   browser:
-    if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
