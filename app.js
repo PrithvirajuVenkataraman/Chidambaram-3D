@@ -50,7 +50,7 @@ function viewCenter(){
  return null
 }
 
-let freewayEnabled=true,streetEnabled=true,roadsEnabled=true,roadLabels=null,roadTimer,roadAbort,roadGeneration=0,roadKey='',roadCache=new Map(),roadMarkers=[];
+let freewayEnabled=true,streetEnabled=false,roadsEnabled=true,roadLabels=null,roadTimer,roadAbort,roadGeneration=0,roadKey='',roadCache=new Map(),roadMarkers=[];
 function roadStatus(text){$('roadStatus').textContent=text}
 let roadDrawGeneration=0;
 let collisionDirty=true, collisionStamp='', collisionLast=0;
@@ -165,7 +165,7 @@ async function vectorRoads(p,signal){
  const xx=(x+n)%n,url=meta.tiles[0].replace('{z}',z).replace('{x}',xx).replace('{y}',y);
  const r=await fetch(url,{signal});if(!r.ok)throw Error('Vector tile '+r.status);
  const tile=new VectorTile(new Pbf(new Uint8Array(await r.arrayBuffer()))),layer=tile.layers.transportation_name;if(!layer)return [];
- const result=[];for(let i=0;i<layer.length;i++){const f=layer.feature(i),props=f.properties;if(!props.name&&!props.ref)continue;const g=f.toGeoJSON(xx,y,z).geometry;for(const line of g.type==='LineString'?[g.coordinates]:g.type==='MultiLineString'?g.coordinates:[])result.push({tags:{name:props.name,ref:props.ref,highway:props.class},geometry:line.map(([lon,lat])=>({lon,lat}))});}return result;
+ const result=[];for(let i=0;i<layer.length;i++){const f=layer.feature(i),props=f.properties;if((!streetEnabled||!props.name)&&(!freewayEnabled||!props.ref))continue;const g=f.toGeoJSON(xx,y,z).geometry;for(const line of g.type==='LineString'?[g.coordinates]:g.type==='MultiLineString'?g.coordinates:[])result.push({tags:{name:props.name,ref:props.ref,highway:props.class},geometry:line.map(([lon,lat])=>({lon,lat}))});}return result;
  })));}
  if(!rows.some(r=>r.status==='fulfilled'))throw Error('Vector roads unavailable');
  return parseRoads(rows.flatMap(r=>r.status==='fulfilled'?r.value:[]),p);
@@ -173,19 +173,20 @@ async function vectorRoads(p,signal){
 async function loadRoads(){
  if(!roadsEnabled||nightEnabled){clearRoads();return}
  const p=roadView();if(!p){clearRoads();roadStatus('Zoom closer to see route numbers.');return}
- const key=mode+':'+Math.round(p.lon*100)+':'+Math.round(p.lat*100)+':'+Math.round(p.radius/2000);
+ const key=mode+':'+Number(freewayEnabled)+Number(streetEnabled)+':'+Math.round(p.lon*100)+':'+Math.round(p.lat*100)+':'+Math.round(p.radius/2000);
  if(key===roadKey&&roadCache.has(key)){drawRoads(roadCache.get(key));return}
  roadKey=key;const id=++roadGeneration;roadAbort?.abort();
  if(roadCache.has(key)){drawRoads(roadCache.get(key));roadStatus('Highway numbers · OpenStreetMap');return}
  roadAbort=new AbortController();const ctrl=roadAbort;
- try{const items=await vectorRoads(p,ctrl.signal);if(id!==roadGeneration||ctrl.signal.aborted||mode!=='photo')return;if(items.length){drawRoads(items);roadCache.set(key,items);if(roadCache.size>24)roadCache.delete(roadCache.keys().next().value);roadStatus(items.filter(x=>x.kind==='route').length+' route labels · '+items.filter(x=>x.kind==='street').length+' street labels · OpenFreeMap');if(items.some(x=>x.kind==='route')&&items.some(x=>x.kind==='street'))return;}}catch(e){console.warn('Vector road fallback',e)}
+ try{const items=await vectorRoads(p,ctrl.signal);if(id!==roadGeneration||ctrl.signal.aborted||mode!=='photo')return;if(items.length){drawRoads(items);roadCache.set(key,items);if(roadCache.size>24)roadCache.delete(roadCache.keys().next().value);roadStatus(items.filter(x=>x.kind==='route').length+' route labels · '+items.filter(x=>x.kind==='street').length+' street labels · OpenFreeMap');if((!freewayEnabled||items.some(x=>x.kind==='route'))&&(!streetEnabled||items.some(x=>x.kind==='street')))return;}}catch(e){console.warn('Vector road fallback',e)}
  if(ctrl.signal.aborted)return;
  const area=r=>'(around:'+Math.round(r)+','+p.lat.toFixed(5)+','+p.lon.toFixed(5)+')';
  const queries=[
  '[out:json][timeout:12];way'+area(p.radius)+'["highway"~"^(motorway|trunk|primary|secondary|tertiary)$"]["ref"];out geom;',
  '[out:json][timeout:12];way'+area(Math.min(p.radius,3000))+'["highway"~"^(motorway|trunk|primary|secondary|tertiary|residential|unclassified|living_street|service)$"]["name"];out geom;'
  ];
- roadStatus('Loading route numbers and street names…');
+ if(!streetEnabled)queries.splice(1,1);if(!freewayEnabled)queries.shift();
+ roadStatus(streetEnabled?'Loading road labels…':'Loading route numbers…');
  async function requestRoads(query){
  for(const endpoint of ['https://overpass-api.de/api/interpreter','https://overpass.private.coffee/api/interpreter']){
  if(ctrl.signal.aborted)throw Error('Cancelled');
@@ -197,7 +198,7 @@ async function loadRoads(){
  const elements=new Map();let success=0;
  await Promise.all(queries.map(async query=>{try{const rows=await requestRoads(query);if(id!==roadGeneration||ctrl.signal.aborted||mode!=='photo'||!roadsEnabled||nightEnabled)return;success++;for(const e of rows)elements.set(e.id,e);const items=parseRoads([...elements.values()],p);drawRoads(items);roadStatus(items.filter(x=>x.kind==='route').length+' route labels · '+items.filter(x=>x.kind==='street').length+' street labels');}catch(e){console.warn('Road query failed',e);}}));
  if(id!==roadGeneration||ctrl.signal.aborted)return;
- if(success===2){roadCache.set(key,parseRoads([...elements.values()],p));if(roadCache.size>24)roadCache.delete(roadCache.keys().next().value);}
+ if(success===queries.length){roadCache.set(key,parseRoads([...elements.values()],p));if(roadCache.size>24)roadCache.delete(roadCache.keys().next().value);}
  else {roadKey='';roadStatus(success?'Partial road data · move map to retry':'Road data unavailable · move map to retry');}
 
 }
@@ -445,7 +446,8 @@ map.once('load',()=>{try{const style=map.getStyle();const first=style.layers.fin
 if(source){for(const l of style.layers.filter(l=>l.type==='fill-extrusion'&&l['source-layer']==='building'))map.setLayoutProperty(l.id,'visibility','none');
 map.addLayer({layout:{visibility:'none'},id:'socal-buildings',type:'fill-extrusion',source,'source-layer':'building',minzoom:13,paint:{'fill-extrusion-color':['interpolate',['linear'],['to-number',['get','render_height'],8],0,'#d8c9af',30,'#aebcc4',120,'#849bad',300,'#c4cdd2'],'fill-extrusion-height':['max',0,['to-number',['get','render_height'],['to-number',['get','height'],7]]],'fill-extrusion-base':['max',0,['to-number',['get','render_min_height'],0]],'fill-extrusion-opacity':0.95}},first);
  const fontStack=['Noto Sans Regular'];
- const labelVisibility=roadsEnabled&&!nightEnabled?'visible':'none';
+ const labelVisibility=freewayEnabled&&!nightEnabled?'visible':'none';
+ const streetVisibility=streetEnabled&&!nightEnabled?'visible':'none';
  // OpenMapTiles stores road geometry and route/name attributes in transportation_name.
  // Add layers directly against that source layer. Do not infer its existence from
  // the current style's rendered layers.
