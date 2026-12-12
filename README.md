@@ -1,7 +1,77 @@
-# USA Atlas 3D
+# Global Atlas
 
-Existing Vercel project, using Cesium ion Google Photorealistic 3D Tiles and a standard OpenFreeMap fallback. Set CESIUM_ION_TOKEN in Vercel as a restricted public browser token. Asset 3812 is optional for NASA satellite night. No token is included in Git.
+Explore the world in an interactive 3D map, from city skylines and famous landmarks to national parks and scenic routes.
 
-Featured destinations are curated navigation coordinates and approximate regional bounding boxes, not a guarantee of complete 3D coverage. The same streamed dataset supports free navigation beyond these presets. Official coverage reference: https://developers.google.com/maps/documentation/javascript/3d/coverage . The 3D night shader is simulated and not actual nighttime photography.
+**[Launch Global Atlas](https://aerialview.vercel.app/)**
 
-The existing repository retains California, adds a grouped USA catalog and nationwide local POI queries. Graphics preferences, gestures and lighting modes are retained.
+## Features
+
+- Streamed photorealistic 3D terrain and architecture through CesiumJS and Google Photorealistic 3D Tiles.
+- Standard map fallback using MapLibre GL JS and OpenFreeMap.
+- Curated destinations across the United States, Europe, Canada, Asia, Oceania and selected other regions.
+- Interactive camera controls, destination search and voice navigation where supported by the browser.
+- Adaptive graphics settings: Auto, Performance, Balanced, HD and Ultra HD.
+- Progressive tile refinement and rendering diagnostics for frame rate, tile loading and tile memory.
+- Independent landmark, freeway and street label controls. Street names are off by default to reduce processing.
+- Day, simulated 3D night and stargazing modes.
+
+## Technology and data
+
+| Component | Technology |
+| --- | --- |
+| Photorealistic rendering | CesiumJS, Cesium ion, Google Photorealistic 3D Tiles |
+| Standard map | MapLibre GL JS, OpenFreeMap |
+| US aerial imagery | USGS / USDA National Map |
+| Road and place data | OpenStreetMap and associated services |
+| Frontend | HTML, CSS, JavaScript |
+| Hosting | Vercel |
+
+## Rendering architecture
+
+The adaptive rendering controller uses device capability signals, measured frame times and tile loading pressure to adjust resolution and geometry detail. During navigation, it prioritizes a usable scene; when the camera stops, it progressively refines visible tiles. Manual graphics settings remain available.
+
+Open Settings > Rendering diagnostics to inspect the current rendering state. Tile memory is an estimate of tile resource usage, not total GPU memory.
+
+## Run locally
+
+1. Clone the repository:
+   ```bash
+   git clone https://github.com/PrithvirajuVenkataraman/Chidambaram-3D.git
+   cd Chidambaram-3D
+   ```
+2. Serve the frontend with a local HTTP server:
+   ```bash
+   python -m http.server 8000
+   ```
+3. Open http://localhost:8000 in a WebGL-capable browser.
+
+The static server does not execute Vercel API functions. For the full deployment configuration, use Vercel and set `CESIUM_ION_TOKEN` to a restricted public browser token. Do not commit credentials. Cesium ion asset 3812 is optional for NASA satellite night imagery.
+
+## Repository structure
+
+```text
+index.html   Application interface
+style.css    Layout and responsive styles
+app.js       Map rendering, navigation and application logic
+api/         Serverless API functions
+README.md    Project documentation
+```
+
+## Coverage and limitations
+
+- Destination presets are navigation coordinates, not guarantees of complete photorealistic coverage.
+- Architecture and imagery capture dates vary by location. Recent construction may not appear, and bridges or other complex structures may contain source-mesh artifacts.
+- Rendering adjustments cannot restore geometry absent from the source data.
+- Performance depends on the device, browser, network and external tile services. Cross-device performance benchmarks are not yet verified.
+- The 3D night shader is simulated, not actual nighttime photography.
+- Third-party services have their own terms, attribution requirements and usage limits. Free access is not a guarantee of unlimited usage.
+
+See [Google 3D coverage](https://developers.google.com/maps/documentation/javascript/3d/coverage) for provider coverage information.
+
+## Acknowledgements
+
+Cesium, Google Maps Platform, MapLibre, OpenFreeMap, OpenStreetMap contributors, USGS, USDA and NASA. Third-party data and assets remain subject to their respective licenses and attribution requirements.
+
+## Author
+
+[Prithviraju Venkataraman](https://github.com/PrithvirajuVenkataraman)
