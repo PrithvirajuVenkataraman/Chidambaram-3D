@@ -390,6 +390,11 @@ function streamingPolicy(g,moving,pending,processing,connection){
  const pressure=pending+processing;
  return {sse:g.sse*(moving&&(constrained||pressure>24)?1.5:1),delay:moving?(constrained?.15:.05):0,cull:moving&&(constrained||pressure>24),preload:!constrained};
 }
+const frameRates=[30,60,90,120];
+let frameChoice='auto',refreshCap=60,frameTarget=60;
+try{const saved=localStorage.getItem('atlas-fps');if(saved==='auto'||frameRates.includes(Number(saved)))frameChoice=saved;}catch(_){}
+function selectFrameTarget(){frameTarget=frameChoice==='auto'?refreshCap:Number(frameChoice);if(viewer)viewer.targetFrameRate=frameTarget;}
+function probeRefresh(){let samples=[],last=0;function tick(now){if(document.hidden)return;if(last)samples.push(now-last);last=now;if(samples.length<45){requestAnimationFrame(tick);return;}samples.sort((a,b)=>a-b);const hz=1000/samples[Math.floor(samples.length*.25)];refreshCap=hz>=110?120:hz>=82?90:hz>=52?60:30;if(frameChoice==='auto')selectFrameTarget();}requestAnimationFrame(tick);}
 const adaptiveRenderer=(()=>{
  let scaleFactor=1,observed=null,detach=null,pending=0,processing=0,failures=0,fps=0,p90=0,stage='Idle',lastProgress=0;
  function cancel(){detach?.();detach=null;observed=null;pending=processing=0;stage='Idle';}
@@ -397,7 +402,7 @@ const adaptiveRenderer=(()=>{
  const a=t.loadProgress.addEventListener((p,q)=>{if(p!==pending||q!==processing)lastProgress=performance.now();pending=p;processing=q;});
  const b=t.tileFailed.addEventListener(()=>{failures++;});detach=()=>{a();b();};}
  function resolution(){if(!viewer)return;const g=currentGraphics();viewer.useBrowserRecommendedResolution=false;viewer.resolutionScale=Math.min(g.scale*scaleFactor,Math.max(.5,Math.sqrt(8000000/(Math.max(1,innerWidth*innerHeight)*(devicePixelRatio||1)**2))));}
- function diagnostics(){if(mode==='photo'&&tiles&&stage!=='GPU context lost')stage=sceneMoving?'Navigating':tiles.tilesLoaded?'Target detail':pending+processing>0&&performance.now()-lastProgress>6000?'Waiting for tile provider':'Streaming';const el=$('renderDiagnostics');if(!el)return;const mb=tiles?Math.round((tiles.totalMemoryUsageInBytes||0)/1048576):0;el.textContent=stage+' · '+Math.round(fps)+' FPS · p90 '+Math.round(p90)+' ms · '+pending+' pending / '+processing+' processing · '+mb+' MB tiles · '+failures+' tile errors · SSE '+(tiles?.maximumScreenSpaceError??'—');}
+ function diagnostics(){if(mode==='photo'&&tiles&&stage!=='GPU context lost')stage=sceneMoving?'Navigating':tiles.tilesLoaded?'Target detail':pending+processing>0&&performance.now()-lastProgress>6000?'Waiting for tile provider':'Streaming';const el=$('renderDiagnostics');if(!el)return;const mb=tiles?Math.round((tiles.totalMemoryUsageInBytes||0)/1048576):0;el.textContent=stage+' · '+Math.round(fps)+' / '+frameTarget+' FPS · p90 '+Math.round(p90)+' ms · '+pending+' pending / '+processing+' processing · '+mb+' MB tiles · '+failures+' tile errors · SSE '+(tiles?.maximumScreenSpaceError??'—');}
  function detail(){if(!tiles)return;observe(tiles);const t=tiles,g=currentGraphics();
  // Cesium computes screen-space error from camera distance on every frame.
  // Keep the target stable during zoom, pan and rotation.
@@ -411,14 +416,14 @@ const adaptiveRenderer=(()=>{
  stage=sceneMoving?'Navigating':t.tilesLoaded?'Target detail':'Streaming';
  viewer?.scene.requestRender();}
  function apply(){const g=currentGraphics();qualityEpoch++;if($('qualitySelect'))$('qualitySelect').value=qualityChoice;if($('qualityStatus'))$('qualityStatus').textContent=(qualityChoice==='auto'?'Auto · ':'')+g.name;
- if(viewer){resolution();viewer.targetFrameRate=g.fps;if('msaaSamples' in viewer.scene)viewer.scene.msaaSamples=g.msaa;viewer.scene.requestRender();}
+ if(viewer){resolution();viewer.targetFrameRate=frameTarget;if('msaaSamples' in viewer.scene)viewer.scene.msaaSamples=g.msaa;viewer.scene.requestRender();}
  if(tiles){tiles.cacheBytes=g.cache*1048576;tiles.maximumCacheOverflowBytes=g.overflow*1048576;detail();}}
  function monitor(v){let times=[],last=0,start=performance.now(),lastChange=start,slow=0,fast=0,seen=qualityEpoch,lastPolicy=0;
  v.scene.postRender.addEventListener(()=>{const now=performance.now();if(mode!=='photo'||document.hidden||nightEnabled||photoWarming||seen!==qualityEpoch){times=[];last=0;start=now;seen=qualityEpoch;slow=fast=0;return;}if(now-lastPolicy>=500){lastPolicy=now;detail();}if(last)times.push(now-last);last=now;if(now-start<4000)return;fps=times.length*1000/Math.max(1,now-start);const sorted=times.slice().sort((a,b)=>a-b);p90=sorted[Math.max(0,Math.ceil(sorted.length*.9)-1)]||0;times=[];start=now;diagnostics();if(qualityChoice!=='auto'||now-lastChange<12000)return;
  const i=qualityLevels.indexOf(effectiveQuality),memory=navigator.deviceMemory,cap=navigator.connection?.saveData?1:memory!==undefined&&memory<=4?1:memory!==undefined&&memory<=8?2:3;
- slow=(v.targetFrameRate===30?fps<24||p90>50:fps<45||p90>32)?slow+1:0;fast=(v.targetFrameRate===30?fps>=28&&p90<39:fps>=55&&p90<23)&&!sceneMoving&&pending+processing<3?fast+1:0;
- if(slow>=2){if(scaleFactor>.65){scaleFactor=Math.max(.65,scaleFactor-.1);resolution();}else if(i>0){effectiveQuality=qualityLevels[i-1];apply();}else if(v.targetFrameRate!==30){v.targetFrameRate=30;}lastChange=now;slow=fast=0;}
- else if(fast>=3){if(v.targetFrameRate===30){v.targetFrameRate=60;}else if(scaleFactor<1){scaleFactor=Math.min(1,scaleFactor+.1);resolution();}else if(i<cap){effectiveQuality=qualityLevels[i+1];apply();}lastChange=now;slow=fast=0;}});
+ slow=fps<frameTarget*.78||p90>1000/frameTarget*1.9?slow+1:0;fast=fps>=frameTarget*.9&&p90<1000/frameTarget*1.35&&!sceneMoving&&pending+processing<3?fast+1:0;
+ if(slow>=2){if(scaleFactor>.65){scaleFactor=Math.max(.65,scaleFactor-.1);resolution();}else if(i>0){effectiveQuality=qualityLevels[i-1];apply();}else if(frameChoice==='auto'&&frameTarget>30){frameTarget=frameRates[frameRates.indexOf(frameTarget)-1];v.targetFrameRate=frameTarget;}lastChange=now;slow=fast=0;}
+ else if(fast>=3){if(scaleFactor<1){scaleFactor=Math.min(1,scaleFactor+.1);resolution();}else if(frameChoice==='auto'&&frameTarget<refreshCap){frameTarget=frameRates[frameRates.indexOf(frameTarget)+1];v.targetFrameRate=frameTarget;}else if(i<cap){effectiveQuality=qualityLevels[i+1];apply();}lastChange=now;slow=fast=0;}});
  v.scene.canvas.addEventListener('webglcontextlost',()=>{cancel();stage='GPU context lost';if(qualityChoice==='auto'){effectiveQuality='performance';scaleFactor=.65;}diagnostics();});
  v.scene.canvas.addEventListener('webglcontextrestored',()=>{lastChange=performance.now();apply();});}
  return {apply,detail,cancel,monitor,reset(){scaleFactor=1;}};
@@ -571,7 +576,7 @@ function buildCatalog(){const root=$('destinations');const state=$('regionFilter
 function buildStarCatalog(){const root=$('starDestinations');root.replaceChildren();for(const group of ['Joshua Tree Stargazing']){const section=document.createElement('details');section.className='region-group';const title=document.createElement('summary');title.textContent='Joshua Tree';section.append(title);for(const key of catalogGroups[group]){const b=document.createElement('button');b.className='destination';b.dataset.place=key;b.textContent=places[key][0];b.onclick=()=>jump(key);section.append(b);}root.append(section);}}
 $('regionFilter').onchange=buildCatalog;buildCatalog();
 document.querySelectorAll('[data-place]').forEach(el=>el.onclick=()=>jump(el.dataset.place));$('search').oninput=()=>{const q=$('search').value.toLowerCase().trim(),r=$('searchResults');r.replaceChildren();r.hidden=!q;if(!q)return;for(const [k,p] of Object.entries(places).filter(([,v])=>v[0].toLowerCase().includes(q))){const b=document.createElement('button');b.textContent=p[0];b.onclick=()=>{jump(k);r.hidden=true;$('search').value=p[0]};r.append(b)}if(!r.children.length){const b=document.createElement('button');b.textContent='Search worldwide: '+q;b.onclick=()=>{r.hidden=true;voiceNavigate(q).catch(e=>status(e.message));};r.append(b);}};
-$('qualitySelect').onchange=()=>{qualityChoice=$('qualitySelect').value;adaptiveRenderer.reset();effectiveQuality=qualityChoice==='auto'?initialQuality():qualityChoice;try{localStorage.setItem('california-quality',qualityChoice)}catch(_){}applyGraphics()};let viewportFrame=0;
+$('fpsSelect').value=frameChoice;$('fpsSelect').onchange=()=>{frameChoice=$('fpsSelect').value;try{localStorage.setItem('atlas-fps',frameChoice)}catch(_){}selectFrameTarget();};selectFrameTarget();probeRefresh();document.addEventListener('visibilitychange',()=>{if(!document.hidden)probeRefresh();});$('qualitySelect').onchange=()=>{qualityChoice=$('qualitySelect').value;adaptiveRenderer.reset();effectiveQuality=qualityChoice==='auto'?initialQuality():qualityChoice;try{localStorage.setItem('california-quality',qualityChoice)}catch(_){}applyGraphics()};let viewportFrame=0;
 function syncViewport(){
  if(viewportFrame)return;
  viewportFrame=requestAnimationFrame(()=>{
