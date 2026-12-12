@@ -512,7 +512,16 @@ function configureCamera(v){
  const canvas=v.scene.canvas;
  canvas.style.touchAction='none';
  canvas.addEventListener('contextmenu',e=>e.preventDefault());
- canvas.addEventListener('pointerdown',()=>{v.camera.cancelFlight();c.enableInputs=true;});
+ // Desktop mouse and trackpad click-drag: do not depend on globe picking
+ // because the photorealistic scene deliberately hides the globe.
+ let drag=null,dragFrame=0,dragX=0,dragY=0;
+ function flushDrag(){dragFrame=0;if(mode!=='photo'||v.isDestroyed()){dragX=dragY=0;return;}const cam=v.camera,alt=Math.max(20,cam.positionCartographic.height),pitch=Math.max(.25,Math.abs(Math.sin(cam.pitch))),range=Math.min(20000000,alt/pitch),meters=2*range*Math.tan((cam.frustum.fovy||Math.PI/3)/2)/Math.max(1,canvas.clientHeight);const dx=dragX,dy=dragY;dragX=dragY=0;cam.moveRight(-dx*meters);cam.moveUp(dy*meters);v.scene.requestRender();}
+ function endDrag(e){if(!drag||(e&&e.pointerId!==undefined&&e.pointerId!==drag.id))return;if(dragFrame){cancelAnimationFrame(dragFrame);flushDrag();}const id=drag.id;drag=null;c.enableRotate=true;c.enableTranslate=true;canvas.style.cursor='';try{if(canvas.hasPointerCapture(id))canvas.releasePointerCapture(id);}catch(_){}}
+ canvas.addEventListener('pointerdown',e=>{if(mode!=='photo')return;v.camera.cancelFlight();c.enableInputs=true;if(e.pointerType!=='mouse'||e.button!==0||e.ctrlKey||e.shiftKey||e.altKey||e.metaKey)return;endDrag();drag={id:e.pointerId,x:e.clientX,y:e.clientY};c.enableRotate=false;c.enableTranslate=false;canvas.style.cursor='grabbing';try{canvas.setPointerCapture(e.pointerId);}catch(_){}});
+ canvas.addEventListener('pointermove',e=>{if(!drag||e.pointerId!==drag.id)return;if(!(e.buttons&1)){endDrag(e);return;}dragX+=e.clientX-drag.x;dragY+=e.clientY-drag.y;drag.x=e.clientX;drag.y=e.clientY;if(!dragFrame)dragFrame=requestAnimationFrame(flushDrag);});
+ for(const name of ['pointerup','pointercancel','lostpointercapture'])canvas.addEventListener(name,endDrag);
+ window.addEventListener('blur',()=>endDrag());
+ document.addEventListener('visibilitychange',()=>{if(document.hidden)endDrag();});
  // Precision trackpads emit small fractional wheel deltas; Chromium pinch
  // emits ctrlKey+wheel, which Cesium's unmodified wheel binding can miss.
  let pendingZoom=0,pendingPan=0,frame=0,safariGesture=false,lastSafariScale=1,lastPick=0,cachedDistance=0;
