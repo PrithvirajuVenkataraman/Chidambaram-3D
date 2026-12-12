@@ -385,6 +385,11 @@ function initialQuality(){const lowMemory=navigator.deviceMemory!==undefined&&na
 effectiveQuality=qualityChoice==='auto'?initialQuality():qualityChoice;
 function currentGraphics(){return graphics[effectiveQuality]}
 // One controller owns geometry, resolution, tile pressure and diagnostics.
+function streamingPolicy(g,moving,pending,processing,connection){
+ const constrained=!!connection?.saveData||['slow-2g','2g','3g'].includes(connection?.effectiveType);
+ const pressure=pending+processing;
+ return {sse:g.sse*(moving&&(constrained||pressure>24)?1.5:1),delay:moving?(constrained?.15:.05):0,cull:moving&&(constrained||pressure>24),preload:!constrained};
+}
 const adaptiveRenderer=(()=>{
  let scaleFactor=1,observed=null,detach=null,pending=0,processing=0,failures=0,fps=0,p90=0,stage='Idle',lastProgress=0;
  function cancel(){detach?.();detach=null;observed=null;pending=processing=0;stage='Idle';}
@@ -396,23 +401,24 @@ const adaptiveRenderer=(()=>{
  function detail(){if(!tiles)return;observe(tiles);const t=tiles,g=currentGraphics();
  // Cesium computes screen-space error from camera distance on every frame.
  // Keep the target stable during zoom, pan and rotation.
- t.maximumScreenSpaceError=g.sse;
+ const p=streamingPolicy(g,sceneMoving,pending,processing,navigator.connection);
+ t.maximumScreenSpaceError=p.sse;
  t.dynamicScreenSpaceError=false;
  t.foveatedScreenSpaceError=true;
- t.foveatedTimeDelay=0;
- t.cullRequestsWhileMoving=false;
- t.preloadFlightDestinations=true;
+ t.foveatedTimeDelay=p.delay;
+ t.cullRequestsWhileMoving=p.cull;
+ t.preloadFlightDestinations=p.preload;
  stage=sceneMoving?'Navigating':t.tilesLoaded?'Target detail':'Streaming';
  viewer?.scene.requestRender();}
  function apply(){const g=currentGraphics();qualityEpoch++;if($('qualitySelect'))$('qualitySelect').value=qualityChoice;if($('qualityStatus'))$('qualityStatus').textContent=(qualityChoice==='auto'?'Auto · ':'')+g.name;
  if(viewer){resolution();viewer.targetFrameRate=g.fps;if('msaaSamples' in viewer.scene)viewer.scene.msaaSamples=g.msaa;viewer.scene.requestRender();}
  if(tiles){tiles.cacheBytes=g.cache*1048576;tiles.maximumCacheOverflowBytes=g.overflow*1048576;detail();}}
- function monitor(v){let times=[],last=0,start=performance.now(),lastChange=start,slow=0,fast=0,seen=qualityEpoch;
- v.scene.postRender.addEventListener(()=>{const now=performance.now();if(mode!=='photo'||document.hidden||nightEnabled||photoWarming||seen!==qualityEpoch){times=[];last=0;start=now;seen=qualityEpoch;slow=fast=0;return;}if(last)times.push(now-last);last=now;if(now-start<4000)return;fps=times.length*1000/Math.max(1,now-start);const sorted=times.slice().sort((a,b)=>a-b);p90=sorted[Math.max(0,Math.ceil(sorted.length*.9)-1)]||0;times=[];start=now;diagnostics();if(qualityChoice!=='auto'||now-lastChange<12000)return;
+ function monitor(v){let times=[],last=0,start=performance.now(),lastChange=start,slow=0,fast=0,seen=qualityEpoch,lastPolicy=0;
+ v.scene.postRender.addEventListener(()=>{const now=performance.now();if(mode!=='photo'||document.hidden||nightEnabled||photoWarming||seen!==qualityEpoch){times=[];last=0;start=now;seen=qualityEpoch;slow=fast=0;return;}if(now-lastPolicy>=500){lastPolicy=now;detail();}if(last)times.push(now-last);last=now;if(now-start<4000)return;fps=times.length*1000/Math.max(1,now-start);const sorted=times.slice().sort((a,b)=>a-b);p90=sorted[Math.max(0,Math.ceil(sorted.length*.9)-1)]||0;times=[];start=now;diagnostics();if(qualityChoice!=='auto'||now-lastChange<12000)return;
  const i=qualityLevels.indexOf(effectiveQuality),memory=navigator.deviceMemory,cap=navigator.connection?.saveData?1:memory!==undefined&&memory<=4?1:memory!==undefined&&memory<=8?2:3;
- slow=fps<25||p90>55?slow+1:0;fast=fps>=45&&p90<30&&!sceneMoving&&pending+processing<3?fast+1:0;
- if(slow>=2){if(scaleFactor>.65){scaleFactor=Math.max(.65,scaleFactor-.15);resolution();}else if(i>0){effectiveQuality=qualityLevels[i-1];apply();}lastChange=now;slow=fast=0;}
- else if(fast>=3){if(scaleFactor<1){scaleFactor=Math.min(1,scaleFactor+.1);resolution();}else if(i<cap){effectiveQuality=qualityLevels[i+1];apply();}lastChange=now;slow=fast=0;}});
+ slow=(v.targetFrameRate===30?fps<24||p90>50:fps<45||p90>32)?slow+1:0;fast=(v.targetFrameRate===30?fps>=28&&p90<39:fps>=55&&p90<23)&&!sceneMoving&&pending+processing<3?fast+1:0;
+ if(slow>=2){if(scaleFactor>.65){scaleFactor=Math.max(.65,scaleFactor-.1);resolution();}else if(i>0){effectiveQuality=qualityLevels[i-1];apply();}else if(v.targetFrameRate!==30){v.targetFrameRate=30;}lastChange=now;slow=fast=0;}
+ else if(fast>=3){if(v.targetFrameRate===30){v.targetFrameRate=60;}else if(scaleFactor<1){scaleFactor=Math.min(1,scaleFactor+.1);resolution();}else if(i<cap){effectiveQuality=qualityLevels[i+1];apply();}lastChange=now;slow=fast=0;}});
  v.scene.canvas.addEventListener('webglcontextlost',()=>{cancel();stage='GPU context lost';if(qualityChoice==='auto'){effectiveQuality='performance';scaleFactor=.65;}diagnostics();});
  v.scene.canvas.addEventListener('webglcontextrestored',()=>{lastChange=performance.now();apply();});}
  return {apply,detail,cancel,monitor,reset(){scaleFactor=1;}};
@@ -487,7 +493,7 @@ function configureCamera(v){
  c.zoomEventTypes=[E.PINCH];
  c.tiltEventTypes=[E.RIGHT_DRAG,E.MIDDLE_DRAG,E.PINCH,{eventType:E.LEFT_DRAG,modifier:K.CTRL}];
  c.lookEventTypes=[{eventType:E.LEFT_DRAG,modifier:K.SHIFT}];
- c.inertiaSpin=.65;c.inertiaTranslate=.65;c.inertiaZoom=.65;
+ c.inertiaSpin=.78;c.inertiaTranslate=.75;c.inertiaZoom=.78;
  c.minimumZoomDistance=5;c.maximumZoomDistance=20000000;
  const canvas=v.scene.canvas;
  canvas.style.touchAction='none';
@@ -495,7 +501,7 @@ function configureCamera(v){
  canvas.addEventListener('pointerdown',()=>{v.camera.cancelFlight();c.enableInputs=true;});
  // Precision trackpads emit small fractional wheel deltas; Chromium pinch
  // emits ctrlKey+wheel, which Cesium's unmodified wheel binding can miss.
- let pendingZoom=0,pendingPan=0,frame=0,safariGesture=false,lastSafariScale=1;
+ let pendingZoom=0,pendingPan=0,frame=0,safariGesture=false,lastSafariScale=1,lastPick=0,cachedDistance=0;
  const clamp=(n,lo,hi)=>Math.max(lo,Math.min(hi,n));
  function flushWheel(){
    frame=0;
@@ -504,7 +510,7 @@ function configureCamera(v){
    // Use a picked surface distance when available, otherwise altitude.
    const center=new Cesium.Cartesian2(canvas.clientWidth/2,canvas.clientHeight/2);
    let distance=Math.max(20,camera.positionCartographic.height);
-   try{if(v.scene.pickPositionSupported){const point=v.scene.pickPosition(center);if(point)distance=Cesium.Cartesian3.distance(camera.positionWC,point);}}catch(_){}
+   try{const now=performance.now();if(now-lastPick>120&&v.scene.pickPositionSupported){lastPick=now;const point=v.scene.pickPosition(center);cachedDistance=point?Cesium.Cartesian3.distance(camera.positionWC,point):0;}if(cachedDistance>0)distance=cachedDistance;}catch(_){}
    distance=clamp(distance,20,20000000);
    if(pendingPan)camera.moveRight(clamp(pendingPan,-180,180)*distance*.0015);
    if(pendingZoom){
