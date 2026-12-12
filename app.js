@@ -377,7 +377,7 @@ function wirePhotoLabels(v){v.scene.preRender.addEventListener(()=>resolveLabelC
 
 // Graphics policy: estimate initial capacity, then measure sustained visible frame rate.
 // Manual choices never change automatically. Memory budgets are tile cache targets, not VRAM measurements.
-const graphics={performance:{name:'Performance',sse:20,scale:.8,cache:128,overflow:128,msaa:1,fps:30},balanced:{name:'Balanced',sse:10,scale:1,cache:256,overflow:256,msaa:2,fps:60},hd:{name:'HD',sse:4,scale:1.25,cache:512,overflow:256,msaa:4,fps:60},ultra:{name:'Ultra HD',sse:2,scale:1.5,cache:768,overflow:512,msaa:4,fps:60}};
+const graphics={performance:{name:'Performance',sse:16,scale:.8,cache:128,overflow:128,msaa:1,fps:60},balanced:{name:'Balanced',sse:10,scale:1,cache:256,overflow:256,msaa:2,fps:60},hd:{name:'HD',sse:4,scale:1.25,cache:512,overflow:256,msaa:4,fps:60},ultra:{name:'Ultra HD',sse:2,scale:1.5,cache:768,overflow:512,msaa:4,fps:60}};
 const qualityLevels=['performance','balanced','hd','ultra'];
 let qualityChoice='auto',effectiveQuality='balanced',qualityEpoch=0;
 try{const saved=localStorage.getItem('california-quality');if(saved==='auto'||graphics[saved])qualityChoice=saved}catch(_){}
@@ -388,14 +388,14 @@ function applyGraphics(){
  const g=currentGraphics();qualityEpoch++;
  if($('qualitySelect'))$('qualitySelect').value=qualityChoice;
  if($('qualityStatus'))$('qualityStatus').textContent=(qualityChoice==='auto'?'Auto · ':'')+g.name+' · detail '+g.sse+' px · render '+g.scale+'×';
- if(viewer){viewer.useBrowserRecommendedResolution=effectiveQuality==='performance';viewer.resolutionScale=Math.min(g.scale,Math.max(.5,Math.sqrt(8000000/(Math.max(1,innerWidth*innerHeight)*(viewer.useBrowserRecommendedResolution?1:(devicePixelRatio||1)**2)))));viewer.targetFrameRate=g.fps;if('msaaSamples' in viewer.scene)viewer.scene.msaaSamples=g.msaa;viewer.scene.requestRender()}
+ if(viewer){viewer.useBrowserRecommendedResolution=false;viewer.resolutionScale=Math.min(g.scale,Math.max(.5,Math.sqrt(8000000/(Math.max(1,innerWidth*innerHeight)*(viewer.useBrowserRecommendedResolution?1:(devicePixelRatio||1)**2)))));viewer.targetFrameRate=g.fps;if('msaaSamples' in viewer.scene)viewer.scene.msaaSamples=g.msaa;viewer.scene.requestRender()}
  if(tiles){tiles.cacheBytes=g.cache*1048576;tiles.maximumCacheOverflowBytes=g.overflow*1048576;applyTileDetail()}
 }
 // Refine stationary views globally without increasing the device memory budget.
 function applyTileDetail(){
  if(!tiles)return;
  const g=currentGraphics(),moving=sceneMoving||photoWarming;
- tiles.maximumScreenSpaceError=moving?Math.max(g.sse,12):Math.min(g.sse,effectiveQuality==='performance'?12:6);
+ tiles.maximumScreenSpaceError=moving?Math.max(g.sse,10):Math.min(g.sse,effectiveQuality==='performance'?8:effectiveQuality==='balanced'?4:2);
  tiles.dynamicScreenSpaceError=false;
  tiles.foveatedScreenSpaceError=moving&&effectiveQuality!=='ultra';
  tiles.cullRequestsWhileMoving=moving;
@@ -408,13 +408,17 @@ function startQualityMonitor(v){
  if(photoWarming||mode!=='photo'||nightEnabled||document.hidden||qualityChoice!=='auto'||seenEpoch!==qualityEpoch){frames=0;start=now;slow=0;fast=0;seenEpoch=qualityEpoch;return}
  frames++;if(now-start<4000)return;const fps=frames*1000/(now-start);frames=0;start=now;
  if(now-lastChange<12000)return;
- slow=fps<23?slow+1:0;fast=fps>48?fast+1:0;
- const i=qualityLevels.indexOf(effectiveQuality),mobile=matchMedia('(pointer:coarse)').matches&&innerWidth<1000;
- const cap=mobile||navigator.connection?.saveData?1:2;
+ const i=qualityLevels.indexOf(effectiveQuality);
+ const memory=navigator.deviceMemory;
+ const cap=navigator.connection?.saveData?1:memory!==undefined&&memory<=4?1:memory!==undefined&&memory<=8?2:3;
+ const busy=tiles&&!tiles.tilesLoaded;
+ slow=fps<(sceneMoving?28:22)?slow+1:0;
+ fast=!busy&&fps>=45?fast+1:0;
  if(slow>=2&&i>0){effectiveQuality=qualityLevels[i-1];lastChange=now;applyGraphics()}
  else if(fast>=3&&i<cap){effectiveQuality=qualityLevels[i+1];lastChange=now;applyGraphics()}
  });
- v.scene.canvas.addEventListener('webglcontextlost',()=>{if(qualityChoice==='auto'){effectiveQuality='performance';applyGraphics()}});
+ v.scene.canvas.addEventListener('webglcontextlost',()=>{if(qualityChoice==='auto'){effectiveQuality='performance';lastChange=performance.now();}});
+ v.scene.canvas.addEventListener('webglcontextrestored',()=>{if(qualityChoice==='auto'){effectiveQuality='performance';lastChange=performance.now();applyGraphics();}});
 }
 
 
