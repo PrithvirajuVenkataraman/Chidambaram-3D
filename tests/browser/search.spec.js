@@ -1,0 +1,1 @@
+const {test,expect}=require('@playwright/test');test('misspelled worldwide landmark suggestion',async({page})=>{await page.goto('/',{waitUntil:'domcontentloaded'});await page.locator('#openPanel').click();await page.locator('#search').fill('Bootsqualifa');await expect(page.locator('#searchResults')).toContainText('Burj Khalifa');});
