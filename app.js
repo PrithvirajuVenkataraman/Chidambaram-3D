@@ -507,18 +507,19 @@ function configureCamera(v){
  c.zoomEventTypes=[E.PINCH];
  c.tiltEventTypes=[E.RIGHT_DRAG,E.MIDDLE_DRAG,E.PINCH,{eventType:E.LEFT_DRAG,modifier:K.CTRL}];
  c.lookEventTypes=[{eventType:E.LEFT_DRAG,modifier:K.SHIFT}];
- c.inertiaSpin=.78;c.inertiaTranslate=.75;c.inertiaZoom=.78;
+ c.inertiaSpin=.35;c.inertiaTranslate=.35;c.inertiaZoom=.35;
  c.minimumZoomDistance=5;c.maximumZoomDistance=20000000;
  const canvas=v.scene.canvas;
  canvas.style.touchAction='none';
  canvas.addEventListener('contextmenu',e=>e.preventDefault());
  // Desktop mouse and trackpad click-drag: do not depend on globe picking
  // because the photorealistic scene deliberately hides the globe.
- let drag=null,dragFrame=0,dragX=0,dragY=0;
- function flushDrag(){dragFrame=0;if(mode!=='photo'||v.isDestroyed()){dragX=dragY=0;return;}const cam=v.camera,alt=Math.max(20,cam.positionCartographic.height),pitch=Math.max(.25,Math.abs(Math.sin(cam.pitch))),range=Math.min(20000000,alt/pitch),meters=2*range*Math.tan((cam.frustum.fovy||Math.PI/3)/2)/Math.max(1,canvas.clientHeight);const dx=dragX,dy=dragY;dragX=dragY=0;cam.moveRight(-dx*meters);cam.moveUp(dy*meters);v.scene.requestRender();}
- function endDrag(e){if(!drag||(e&&e.pointerId!==undefined&&e.pointerId!==drag.id))return;if(dragFrame){cancelAnimationFrame(dragFrame);flushDrag();}const id=drag.id;drag=null;c.enableRotate=true;c.enableTranslate=true;canvas.style.cursor='';try{if(canvas.hasPointerCapture(id))canvas.releasePointerCapture(id);}catch(_){}}
- canvas.addEventListener('pointerdown',e=>{if(mode!=='photo')return;v.camera.cancelFlight();c.enableInputs=true;if(e.pointerType!=='mouse'||e.button!==0||e.ctrlKey||e.shiftKey||e.altKey||e.metaKey)return;endDrag();drag={id:e.pointerId,x:e.clientX,y:e.clientY};c.enableRotate=false;c.enableTranslate=false;canvas.style.cursor='grabbing';try{canvas.setPointerCapture(e.pointerId);}catch(_){}});
- canvas.addEventListener('pointermove',e=>{if(!drag||e.pointerId!==drag.id)return;if(!(e.buttons&1)){endDrag(e);return;}dragX+=e.clientX-drag.x;dragY+=e.clientY-drag.y;drag.x=e.clientX;drag.y=e.clientY;if(!dragFrame)dragFrame=requestAnimationFrame(flushDrag);});
+ const pointers=new Map();let dragFrame=0,dragX=0,dragY=0,pinch=0;
+ function flushDrag(){dragFrame=0;const dx=dragX,dy=dragY,z=pinch;dragX=dragY=pinch=0;if(mode!=='photo'||v.isDestroyed())return;const cam=v.camera,alt=Math.max(20,cam.positionCartographic.height),pitch=Math.max(.25,Math.abs(Math.sin(cam.pitch))),range=Math.min(20000000,alt/pitch),meters=2*range*Math.tan((cam.frustum.fovy||Math.PI/3)/2)/Math.max(1,canvas.clientHeight);cam.moveRight(-dx*meters);cam.moveUp(dy*meters);if(z>0)cam.zoomIn(Math.min(range*(1-Math.exp(-z)),Math.max(0,alt-5)));else if(z<0)cam.zoomOut(Math.min(range*(Math.exp(-z)-1),20000000));v.scene.requestRender();}
+ function queueDrag(){if(!dragFrame)dragFrame=requestAnimationFrame(flushDrag);}
+ function endDrag(e){if(e&&e.pointerId!==undefined){if(!pointers.has(e.pointerId))return;pointers.delete(e.pointerId);}else pointers.clear();if(!pointers.size){if(dragFrame){cancelAnimationFrame(dragFrame);flushDrag();}c.enableInputs=true;canvas.style.cursor='';}}
+ canvas.addEventListener('pointerdown',e=>{if(mode!=='photo'||(e.pointerType==='mouse'&&(e.button!==0||e.ctrlKey||e.shiftKey||e.altKey||e.metaKey)))return;if(pointers.size>=2)return;v.camera.cancelFlight();c.enableInputs=false;pointers.set(e.pointerId,{x:e.clientX,y:e.clientY});canvas.style.cursor='grabbing';try{canvas.setPointerCapture(e.pointerId);}catch(_){}},{capture:true});
+ canvas.addEventListener('pointermove',e=>{const p=pointers.get(e.pointerId);if(!p)return;if(e.pointerType==='mouse'&&!(e.buttons&1)){endDrag(e);return;}const other=[...pointers.entries()].find(([id])=>id!==e.pointerId)?.[1];if(other){const before=Math.hypot(p.x-other.x,p.y-other.y),after=Math.hypot(e.clientX-other.x,e.clientY-other.y);if(before>4&&after>4)pinch+=Math.max(-.3,Math.min(.3,Math.log(after/before)));dragX+=(e.clientX-p.x)/2;dragY+=(e.clientY-p.y)/2;}else{dragX+=e.clientX-p.x;dragY+=e.clientY-p.y;}p.x=e.clientX;p.y=e.clientY;queueDrag();},{capture:true});
  for(const name of ['pointerup','pointercancel','lostpointercapture'])canvas.addEventListener(name,endDrag);
  window.addEventListener('blur',()=>endDrag());
  document.addEventListener('visibilitychange',()=>{if(document.hidden)endDrag();});
@@ -530,10 +531,8 @@ function configureCamera(v){
    frame=0;
    if(mode!=='photo'||v.isDestroyed()){pendingZoom=0;pendingPan=0;return;}
    const camera=v.camera;
-   // Use a picked surface distance when available, otherwise altitude.
-   const center=new Cesium.Cartesian2(canvas.clientWidth/2,canvas.clientHeight/2);
-   let distance=Math.max(20,camera.positionCartographic.height);
-   try{const now=performance.now();if(now-lastPick>120&&v.scene.pickPositionSupported){lastPick=now;const point=v.scene.pickPosition(center);cachedDistance=point?Cesium.Cartesian3.distance(camera.positionWC,point):0;}if(cachedDistance>0)distance=cachedDistance;}catch(_){}
+   // Avoid synchronous depth-buffer reads during interactive input.
+   let distance=Math.max(20,camera.positionCartographic.height)/Math.max(.25,Math.abs(Math.sin(camera.pitch)));
    distance=clamp(distance,20,20000000);
    if(pendingPan)camera.moveRight(clamp(pendingPan,-180,180)*distance*.0015);
    if(pendingZoom){
@@ -548,7 +547,7 @@ function configureCamera(v){
    if(mode!=='photo')return;
    e.preventDefault();e.stopImmediatePropagation();
    if(safariGesture)return;
-   v.camera.cancelFlight();c.enableInputs=true;
+   v.camera.cancelFlight();if(!pointers.size)c.enableInputs=true;
    const unit=e.deltaMode===1?16:e.deltaMode===2?canvas.clientHeight:1;
    const dx=e.deltaX*unit,dy=e.deltaY*unit;
    // Two-finger vertical scrolling zooms, horizontal scrolling pans.
