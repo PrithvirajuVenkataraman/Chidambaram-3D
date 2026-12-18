@@ -463,8 +463,8 @@ function showFallbackMap([name,lon,lat,zoom]){
  chip('2D MAP');
 }
 function jump(k){if(!places[k])return;++starFlightEpoch;active=k;const p=places[k];document.querySelectorAll('.destination').forEach(b=>b.classList.toggle('active',b.dataset.place===k));if(starKeys.has(k)&&mode==='photo'&&viewer){startStargazing(k);return;}if(mode==='photo'&&viewer){viewer.camera.cancelFlight();if(nightEnabled&&nightLayer?.show){dayCamera=null;viewer.camera.flyTo({destination:Cesium.Cartesian3.fromDegrees(p[1],p[2],regions[k]?Math.max(60000,Math.abs(regions[k][2]-regions[k][0])*95000):35000),orientation:{heading:0,pitch:-Math.PI/2,roll:0},duration:1.2});}else if(regions[k])viewer.camera.flyTo({destination:Cesium.Rectangle.fromDegrees(...regions[k]),duration:1.5});else{const target=Cesium.Cartesian3.fromDegrees(p[1],p[2]);viewer.camera.flyToBoundingSphere(new Cesium.BoundingSphere(target,200),{offset:new Cesium.HeadingPitchRange(k==='goldengate'?-0.9:-.45,-.8,k==='goldengate'?3400:k==='hoover'?1800:Math.max(650,1200*Math.pow(2,16-p[3]))),duration:1.2});}}else if(map){if(regions[k]){const b=regions[k];map.fitBounds([[b[0],b[1]],[b[2],b[3]]],{padding:45,pitch:0,bearing:0});}else map.flyTo({center:p.slice(1,3),zoom:p[3],pitch:tilted?62:0,bearing:tilted?-28:0});}else{showFallbackMap(p);}if(starKeys.has(k)||$('atlasShell').classList.contains('compact'))showPanel(false)}
-function mapInit(){if(typeof window.maplibregl?.Map!=='function'){chip('MAP UNAVAILABLE');status('Map library failed to load. Check the connection and reload.');return}
-try{map=new maplibregl.Map({container:'map',style:'https://tiles.openfreemap.org/styles/liberty',center:places.downtown.slice(1,3),zoom:16.2,pitch:62,bearing:-28,maxPitch:75,antialias:true});}catch(e){status('WebGL initialization failed: '+e.message);chip('MAP UNAVAILABLE');return}
+function mapInit(){if(typeof window.maplibregl?.Map!=='function'){showFallbackMap(places[active]||places.downtown);return}
+try{map=new maplibregl.Map({container:'map',style:'https://tiles.openfreemap.org/styles/liberty',center:places.downtown.slice(1,3),zoom:16.2,pitch:62,bearing:-28,maxPitch:75,antialias:true});}catch(e){showFallbackMap(places[active]||places.downtown);return}
 map.on('error',e=>{console.warn(e.error||e);if(!ready&&mode==='map'&&!photoBusy)status('Map tiles delayed. Check the connection.')});
 map.once('load',()=>{if(fallbackMap){fallbackMap.remove();fallbackMap=null;}try{const style=map.getStyle();const first=style.layers.find(l=>l.type==='symbol')?.id;const source=Object.keys(style.sources).find(k=>k==='openmaptiles')||Object.keys(style.sources).find(k=>style.sources[k].type==='vector');
 if(source){for(const l of style.layers.filter(l=>l.type==='fill-extrusion'&&l['source-layer']==='building'))map.setLayoutProperty(l.id,'visibility','none');
@@ -672,8 +672,7 @@ async function voiceNavigate(raw){
  const timer=setTimeout(()=>controller.abort(),intersection?40000:12000);
  try{
  if(intersection){await navigateIntersection(intersection,controller.signal,generation);return;}
- const url='https://photon.komoot.io/api/?limit=15&q='+encodeURIComponent(q);
- const r=await fetch(url,{signal:controller.signal});if(!r.ok)throw Error('Place search unavailable');const data=await r.json();
+ let data;try{const url='https://photon.komoot.io/api/?limit=15&q='+encodeURIComponent(q);const r=await fetch(url,{signal:controller.signal});if(!r.ok)throw Error('Place search unavailable');data=await r.json();}catch(e){if(controller.signal.aborted)throw e;}if(!data?.features?.length){const r=await fetch('https://geocoding-api.open-meteo.com/v1/search?count=10&name='+encodeURIComponent(q),{signal:controller.signal});if(!r.ok)throw Error('Worldwide search unavailable');const d=await r.json();data={features:(d.results||[]).map(p=>({geometry:{type:'Point',coordinates:[p.longitude,p.latitude]},properties:{name:p.name,state:p.admin1,country:p.country}}))};}
  if(generation!==voiceGeneration)return;
  const features=(data.features||[]).filter(f=>f.geometry?.type==='Point');
  const words=q.toLowerCase().replace(/,/g,' ').split(/\s+/).filter(Boolean);
