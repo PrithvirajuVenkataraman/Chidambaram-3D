@@ -515,7 +515,46 @@ function configureCamera(v){
  const canvas=v.scene.canvas;
  canvas.style.touchAction='none';
  canvas.addEventListener('contextmenu',e=>e.preventDefault());
- canvas.addEventListener('pointerdown',()=>{v.camera.cancelFlight();c.enableInputs=true;});
+ // Touch gestures are handled separately from desktop mouse controls.
+ const fingers=new Map();let touchFrame=0,panX=0,panY=0,zoomDelta=0,tiltDelta=0,turnDelta=0,previous=null;
+ const measure=()=>{const [a,b]=[...fingers.values()];return b?{x:(a.x+b.x)/2,y:(a.y+b.y)/2,d:Math.max(8,Math.hypot(b.x-a.x,b.y-a.y)),angle:Math.atan2(b.y-a.y,b.x-a.x)}:a?{x:a.x,y:a.y}:null;};
+ function applyTouch(){
+   touchFrame=0;const dx=panX,dy=panY,z=zoomDelta,t=tiltDelta,w=turnDelta;panX=panY=zoomDelta=tiltDelta=turnDelta=0;
+   if(mode!=='photo'||v.isDestroyed())return;
+   const cam=v.camera,alt=Math.max(5,cam.positionCartographic.height),range=Math.min(20000000,alt/Math.max(.15,Math.abs(Math.sin(cam.pitch))));
+   const meters=2*range*Math.tan((cam.frustum.fovy||Math.PI/3)/2)/Math.max(1,canvas.clientHeight);
+   if(dx||dy){
+     const heading=cam.heading,pitch=cam.pitch,roll=cam.roll;
+     const local=new Cesium.Cartesian3(-dx*meters*Math.cos(heading)+dy*meters*Math.sin(heading),dx*meters*Math.sin(heading)+dy*meters*Math.cos(heading),0);
+     const transform=Cesium.Transforms.eastNorthUpToFixedFrame(cam.positionWC);
+     const next=Cesium.Matrix4.multiplyByPoint(transform,local,new Cesium.Cartesian3());
+     const p=Cesium.Cartographic.fromCartesian(next);p.height=cam.positionCartographic.height;
+     cam.setView({destination:Cesium.Cartesian3.fromRadians(p.longitude,p.latitude,p.height),orientation:{heading,pitch,roll}});
+   }
+   if(z){const amount=range*(1-Math.exp(-Math.max(-.5,Math.min(.5,z))));if(amount>0)cam.zoomIn(Math.min(amount,Math.max(0,alt-5)/Math.max(.1,Math.abs(Math.sin(cam.pitch)))));else cam.zoomOut(Math.min(-amount,20000000));}
+   if(t||w){cam.setView({orientation:{heading:cam.heading+w,pitch:Math.max(-Math.PI/2,Math.min(-.02,cam.pitch+t)),roll:0}});}
+   v.scene.requestRender();
+ }
+ function flushTouch(){if(touchFrame){cancelAnimationFrame(touchFrame);applyTouch();}}
+ function clearTouch(){flushTouch();fingers.clear();previous=null;c.enableInputs=true;}
+ canvas.addEventListener('pointerdown',e=>{
+   if(mode!=='photo')return;
+   if(e.pointerType!=='touch'){v.camera.cancelFlight();if(!fingers.size)c.enableInputs=true;return;}
+   if(fingers.size>=2)return;
+   flushTouch();v.camera.cancelFlight();c.enableInputs=false;fingers.set(e.pointerId,{x:e.clientX,y:e.clientY});previous=measure();
+   try{canvas.setPointerCapture(e.pointerId);}catch(_){}
+ },{capture:true});
+ canvas.addEventListener('pointermove',e=>{
+   if(!fingers.has(e.pointerId))return;
+   fingers.set(e.pointerId,{x:e.clientX,y:e.clientY});const now=measure(),last=previous;previous=now;if(!last||!now)return;
+   if(fingers.size===1){panX+=now.x-last.x;panY+=now.y-last.y;}
+   else{zoomDelta+=Math.log(now.d/last.d);tiltDelta-=(now.y-last.y)*.004;turnDelta-=Math.atan2(Math.sin(now.angle-last.angle),Math.cos(now.angle-last.angle));}
+   if(!touchFrame)touchFrame=requestAnimationFrame(applyTouch);
+ },{capture:true});
+ function releaseTouch(e){if(!fingers.has(e.pointerId))return;flushTouch();fingers.delete(e.pointerId);previous=measure();if(!fingers.size)c.enableInputs=true;}
+ for(const event of ['pointerup','pointercancel','lostpointercapture'])canvas.addEventListener(event,releaseTouch);
+ window.addEventListener('blur',clearTouch);
+ document.addEventListener('visibilitychange',()=>{if(document.hidden)clearTouch();});
  // Precision trackpads emit small fractional wheel deltas; Chromium pinch
  // emits ctrlKey+wheel, which Cesium's unmodified wheel binding can miss.
  let pendingZoom=0,pendingPan=0,frame=0,safariGesture=false,lastSafariScale=1;
@@ -542,7 +581,7 @@ function configureCamera(v){
    if(mode!=='photo')return;
    e.preventDefault();e.stopImmediatePropagation();
    if(safariGesture)return;
-   v.camera.cancelFlight();c.enableInputs=true;
+   v.camera.cancelFlight();if(!fingers.size)c.enableInputs=true;
    const unit=e.deltaMode===1?16:e.deltaMode===2?canvas.clientHeight:1;
    const dx=e.deltaX*unit,dy=e.deltaY*unit;
    // Two-finger vertical scrolling zooms, horizontal scrolling pans.
@@ -552,7 +591,7 @@ function configureCamera(v){
    else enqueue(-dy,dx);
  },{passive:false,capture:true});
  // Safari desktop can deliver GestureEvents instead of ctrl-wheel.
- canvas.addEventListener('gesturestart',e=>{if(mode!=='photo')return;e.preventDefault();safariGesture=true;lastSafariScale=1;v.camera.cancelFlight();},{passive:false});
+ canvas.addEventListener('gesturestart',e=>{if(mode!=='photo'||fingers.size)return;e.preventDefault();safariGesture=true;lastSafariScale=1;v.camera.cancelFlight();},{passive:false});
  canvas.addEventListener('gesturechange',e=>{if(mode!=='photo'||!safariGesture)return;e.preventDefault();const scale=Number(e.scale);if(scale>0&&Number.isFinite(scale)){enqueue(Math.log(scale/lastSafariScale)*400);lastSafariScale=scale;}},{passive:false});
  canvas.addEventListener('gestureend',e=>{if(!safariGesture)return;e.preventDefault();safariGesture=false;lastSafariScale=1;},{passive:false});
  window.addEventListener('blur',()=>{safariGesture=false;lastSafariScale=1;});
