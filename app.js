@@ -510,34 +510,24 @@ function configureCamera(v){
  c.zoomEventTypes=[E.PINCH];
  c.tiltEventTypes=[E.RIGHT_DRAG,E.MIDDLE_DRAG,E.PINCH,{eventType:E.LEFT_DRAG,modifier:K.CTRL}];
  c.lookEventTypes=[{eventType:E.LEFT_DRAG,modifier:K.SHIFT}];
- c.inertiaSpin=.35;c.inertiaTranslate=.35;c.inertiaZoom=.35;
+ c.inertiaSpin=.65;c.inertiaTranslate=.65;c.inertiaZoom=.65;
  c.minimumZoomDistance=5;c.maximumZoomDistance=20000000;
  const canvas=v.scene.canvas;
  canvas.style.touchAction='none';
  canvas.addEventListener('contextmenu',e=>e.preventDefault());
- // Desktop mouse and trackpad click-drag: do not depend on globe picking
- // because the photorealistic scene deliberately hides the globe.
- const pointers=new Map();let dragFrame=0,dragX=0,dragY=0,pinch=0,tilt=0,twist=0,orbit=null,gesture=null;
- function beginOrbit(){const cam=v.camera,pts=[...pointers.values()],rect=canvas.getBoundingClientRect(),center=new Cesium.Cartesian2((pts[0].x+pts[1].x)/2-rect.left,(pts[0].y+pts[1].y)/2-rect.top);let target;if(!target){const ray=cam.getPickRay(center),hit=ray&&Cesium.IntersectionTests.rayEllipsoid(ray,Cesium.Ellipsoid.WGS84);if(hit)target=Cesium.Ray.getPoint(ray,hit.start>0?hit.start:hit.stop);}if(!target){const p=cam.positionCartographic;target=Cesium.Cartesian3.fromRadians(p.longitude,p.latitude,0);}const inv=Cesium.Matrix4.inverseTransformation(Cesium.Transforms.eastNorthUpToFixedFrame(target),new Cesium.Matrix4()),local=Cesium.Matrix4.multiplyByPoint(inv,cam.positionWC,new Cesium.Cartesian3()),range=Math.max(10,Cesium.Cartesian3.magnitude(local));orbit={target,range,heading:Math.atan2(-local.x,-local.y),pitch:-Math.asin(Math.max(-1,Math.min(1,local.z/range)))};}
- function flushDrag(){dragFrame=0;const dx=dragX,dy=dragY,z=pinch,t=tilt,w=twist;dragX=dragY=pinch=tilt=twist=0;if(mode!=='photo'||v.isDestroyed())return;const cam=v.camera,alt=Math.max(20,cam.positionCartographic.height),pitch=Math.max(.25,Math.abs(Math.sin(cam.pitch))),range=Math.min(20000000,alt/pitch),meters=2*range*Math.tan((cam.frustum.fovy||Math.PI/3)/2)/Math.max(1,canvas.clientHeight);if(orbit&&(t||w||z)){orbit.pitch=Math.max(-Math.PI/2+.001,Math.min(-.025,orbit.pitch+t));orbit.heading+=w;orbit.range=Math.max(10,Math.min(20000000,orbit.range*Math.exp(-z)));cam.lookAt(orbit.target,new Cesium.HeadingPitchRange(orbit.heading,orbit.pitch,orbit.range));cam.lookAtTransform(Cesium.Matrix4.IDENTITY);v.scene.requestRender();return;}cam.moveRight(-dx*meters);const up=Cesium.Ellipsoid.WGS84.geodeticSurfaceNormal(cam.positionWC,new Cesium.Cartesian3());const forward=Cesium.Cartesian3.cross(up,cam.rightWC,new Cesium.Cartesian3());if(Cesium.Cartesian3.magnitudeSquared(forward)>1e-10){Cesium.Cartesian3.normalize(forward,forward);cam.move(forward,-dy*meters);}if(z>0)cam.zoomIn(Math.min(range*(1-Math.exp(-z)),Math.max(0,alt-5)));else if(z<0)cam.zoomOut(Math.min(range*(Math.exp(-z)-1),20000000));v.scene.requestRender();}
- function queueDrag(){if(!dragFrame)dragFrame=requestAnimationFrame(flushDrag);}
- function endDrag(e){if(e&&e.pointerId!==undefined){if(!pointers.has(e.pointerId))return;if(dragFrame){cancelAnimationFrame(dragFrame);flushDrag();}pointers.delete(e.pointerId);}else pointers.clear();if(pointers.size<2){orbit=null;gesture=null;}if(!pointers.size){if(dragFrame){cancelAnimationFrame(dragFrame);flushDrag();}c.enableInputs=true;canvas.style.cursor='';}}
- canvas.addEventListener('pointerdown',e=>{if(mode!=='photo'||(e.pointerType==='mouse'&&(e.button!==0||e.ctrlKey||e.shiftKey||e.altKey||e.metaKey)))return;if(pointers.size>=2)return;v.camera.cancelFlight();c.enableInputs=false;pointers.set(e.pointerId,{x:e.clientX,y:e.clientY});if(pointers.size===2){if(dragFrame){cancelAnimationFrame(dragFrame);flushDrag();}beginOrbit();const pts=[...pointers.values()];gesture={base:pts.map(p=>({...p})),last:pts.map(p=>({...p})),kind:null};}canvas.style.cursor='grabbing';try{canvas.setPointerCapture(e.pointerId);}catch(_){}},{capture:true});
- canvas.addEventListener('pointermove',e=>{const p=pointers.get(e.pointerId);if(!p)return;if(e.pointerType==='mouse'&&!(e.buttons&1)){endDrag(e);return;}const dx=e.clientX-p.x,dy=e.clientY-p.y;p.x=e.clientX;p.y=e.clientY;
- if(pointers.size===2&&gesture){const pts=[...pointers.values()],g=gesture;const metrics=q=>({x:(q[0].x+q[1].x)/2,y:(q[0].y+q[1].y)/2,d:Math.max(8,Math.hypot(q[1].x-q[0].x,q[1].y-q[0].y)),a:Math.atan2(q[1].y-q[0].y,q[1].x-q[0].x)});const cur=metrics(pts),base=metrics(g.base),last=metrics(g.last),wrap=a=>Math.atan2(Math.sin(a),Math.cos(a));if(!g.kind){const vertical=Math.abs(cur.y-base.y),scale=Math.abs(Math.log(cur.d/base.d))*base.d,rotation=Math.abs(wrap(cur.a-base.a))*base.d/2;const both=(pts[0].y-g.base[0].y)*(pts[1].y-g.base[1].y)>0;if(both&&vertical>7&&vertical>scale*1.4&&vertical>rotation*1.4)g.kind='tilt';else if(scale>8||rotation>8)g.kind='transform';else return;}const prev=g.started?last:base;g.started=true;const scaleDelta=Math.log(cur.d/prev.d),angleDelta=wrap(cur.a-prev.a);if(g.kind==='tilt')tilt-=(cur.y-prev.y)*.004;pinch+=Math.max(-.3,Math.min(.3,scaleDelta));twist-=angleDelta;if(g.kind==='transform'&&Math.abs(cur.y-prev.y)>Math.abs(scaleDelta)*cur.d*1.5&&Math.abs(cur.y-prev.y)>Math.abs(angleDelta)*cur.d)tilt-=(cur.y-prev.y)*.004;g.last=pts.map(p=>({...p}));}else{dragX+=dx;dragY+=dy;}queueDrag();},{capture:true});
- for(const name of ['pointerup','pointercancel','lostpointercapture'])canvas.addEventListener(name,endDrag);
- window.addEventListener('blur',()=>endDrag());
- document.addEventListener('visibilitychange',()=>{if(document.hidden)endDrag();});
+ canvas.addEventListener('pointerdown',()=>{v.camera.cancelFlight();c.enableInputs=true;});
  // Precision trackpads emit small fractional wheel deltas; Chromium pinch
  // emits ctrlKey+wheel, which Cesium's unmodified wheel binding can miss.
- let pendingZoom=0,pendingPan=0,frame=0,safariGesture=false,lastSafariScale=1,lastPick=0,cachedDistance=0;
+ let pendingZoom=0,pendingPan=0,frame=0,safariGesture=false,lastSafariScale=1;
  const clamp=(n,lo,hi)=>Math.max(lo,Math.min(hi,n));
  function flushWheel(){
    frame=0;
    if(mode!=='photo'||v.isDestroyed()){pendingZoom=0;pendingPan=0;return;}
    const camera=v.camera;
-   // Avoid synchronous depth-buffer reads during interactive input.
-   let distance=Math.max(20,camera.positionCartographic.height)/Math.max(.25,Math.abs(Math.sin(camera.pitch)));
+   // Use a picked surface distance when available, otherwise altitude.
+   const center=new Cesium.Cartesian2(canvas.clientWidth/2,canvas.clientHeight/2);
+   let distance=Math.max(20,camera.positionCartographic.height);
+   try{if(v.scene.pickPositionSupported){const point=v.scene.pickPosition(center);if(point)distance=Cesium.Cartesian3.distance(camera.positionWC,point);}}catch(_){}
    distance=clamp(distance,20,20000000);
    if(pendingPan)camera.moveRight(clamp(pendingPan,-180,180)*distance*.0015);
    if(pendingZoom){
@@ -552,7 +542,7 @@ function configureCamera(v){
    if(mode!=='photo')return;
    e.preventDefault();e.stopImmediatePropagation();
    if(safariGesture)return;
-   v.camera.cancelFlight();if(!pointers.size)c.enableInputs=true;
+   v.camera.cancelFlight();c.enableInputs=true;
    const unit=e.deltaMode===1?16:e.deltaMode===2?canvas.clientHeight:1;
    const dx=e.deltaX*unit,dy=e.deltaY*unit;
    // Two-finger vertical scrolling zooms, horizontal scrolling pans.
