@@ -15,3 +15,15 @@ test('dragging relaxes tile detail and culls stale requests',()=>{
     assert.equal(stationary.delay,0);
   }
 });
+test('two-finger diagonal drag pans and only centre-start vertical drag tilts',()=>{
+  const start=js.indexOf('function startsNearCentre');
+  const end=js.indexOf('\nfunction configureCamera',start);
+  assert.ok(start>=0&&end>start,'touch gesture helpers should be present');
+  const helpers=vm.runInNewContext(js.slice(start,end)+';({startsNearCentre,classifyTwoFingerGesture})');
+  assert.equal(helpers.startsNearCentre(500,400,1000,800),true);
+  assert.equal(helpers.startsNearCentre(100,400,1000,800),false);
+  assert.equal(helpers.classifyTwoFingerGesture(40,40,true),'pan');
+  assert.equal(helpers.classifyTwoFingerGesture(10,40,true),'tilt');
+  assert.equal(helpers.classifyTwoFingerGesture(10,40,false),'pan');
+  assert.equal(helpers.classifyTwoFingerGesture(4,8,true),null);
+});

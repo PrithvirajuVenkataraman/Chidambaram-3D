@@ -517,6 +517,13 @@ setTimeout(()=>{if(!ready&&mode==='map'&&!photoBusy)status('Map still loading. E
 function modal(on){$('modalBackdrop').hidden=!on;if(on)$('modalStatus').textContent=''}
 let cesiumLoad;
 function loadCesium(){if(window.Cesium)return Promise.resolve();if(cesiumLoad)return cesiumLoad;cesiumLoad=new Promise((resolve,reject)=>{const base='https://cesium.com/downloads/cesiumjs/releases/1.132/Build/Cesium/';window.CESIUM_BASE_URL=base;const css=document.createElement('link');css.rel='stylesheet';css.href=base+'Widgets/widgets.css';document.head.append(css);const js=document.createElement('script');js.src=base+'Cesium.js';const fail=()=>{clearTimeout(timer);js.remove();css.remove();cesiumLoad=null;reject(Error('Cesium library unavailable'))};const timer=setTimeout(fail,20000);js.onload=()=>{clearTimeout(timer);resolve();};js.onerror=fail;document.head.append(js)});return cesiumLoad}
+function startsNearCentre(x,y,width,height){
+ return x>=width*.3&&x<=width*.7&&y>=height*.3&&y<=height*.7;
+}
+function classifyTwoFingerGesture(totalX,totalY,centreStart){
+ if(Math.hypot(totalX,totalY)<18)return null;
+ return centreStart&&Math.abs(totalY)>=Math.abs(totalX)*2?'tilt':'pan';
+}
 function configureCamera(v){
  const c=v.scene.screenSpaceCameraController,E=Cesium.CameraEventType,K=Cesium.KeyboardEventModifier;
  c.enableInputs=true;c.enableTranslate=true;c.enableRotate=true;c.enableZoom=true;c.enableTilt=true;c.enableLook=true;
@@ -531,7 +538,7 @@ function configureCamera(v){
  canvas.style.touchAction='none';
  canvas.addEventListener('contextmenu',e=>e.preventDefault());
  // Touch gestures are handled separately from desktop mouse controls.
- const fingers=new Map();let touchFrame=0,panX=0,panY=0,zoomDelta=0,tiltDelta=0,turnDelta=0,previous=null;
+ const fingers=new Map();let touchFrame=0,panX=0,panY=0,zoomDelta=0,tiltDelta=0,turnDelta=0,previous=null,twoFinger=null;
  const measure=()=>{const [a,b]=[...fingers.values()];return b?{x:(a.x+b.x)/2,y:(a.y+b.y)/2,d:Math.max(8,Math.hypot(b.x-a.x,b.y-a.y)),angle:Math.atan2(b.y-a.y,b.x-a.x)}:a?{x:a.x,y:a.y}:null;};
  function applyTouch(){
    touchFrame=0;const dx=panX,dy=panY,z=zoomDelta,t=tiltDelta,w=turnDelta;panX=panY=zoomDelta=tiltDelta=turnDelta=0;
@@ -551,22 +558,38 @@ function configureCamera(v){
    v.scene.requestRender();
  }
  function flushTouch(){if(touchFrame){cancelAnimationFrame(touchFrame);applyTouch();}}
- function clearTouch(){flushTouch();fingers.clear();previous=null;c.enableInputs=true;}
+ function clearTouch(){flushTouch();fingers.clear();previous=null;twoFinger=null;c.enableInputs=true;}
  canvas.addEventListener('pointerdown',e=>{
    if(mode!=='photo')return;
    if(e.pointerType!=='touch'){v.camera.cancelFlight();if(!fingers.size)c.enableInputs=true;return;}
    if(fingers.size>=2)return;
    flushTouch();v.camera.cancelFlight();c.enableInputs=false;fingers.set(e.pointerId,{x:e.clientX,y:e.clientY});previous=measure();
+   if(fingers.size===2){const rect=canvas.getBoundingClientRect();twoFinger={totalX:0,totalY:0,totalAngle:0,mode:null,centreStart:startsNearCentre(previous.x-rect.left,previous.y-rect.top,rect.width,rect.height)};}
    try{canvas.setPointerCapture(e.pointerId);}catch(_){}
  },{capture:true});
  canvas.addEventListener('pointermove',e=>{
    if(!fingers.has(e.pointerId))return;
    fingers.set(e.pointerId,{x:e.clientX,y:e.clientY});const now=measure(),last=previous;previous=now;if(!last||!now)return;
    if(fingers.size===1){panX+=now.x-last.x;panY+=now.y-last.y;}
-   else{zoomDelta+=Math.log(now.d/last.d);tiltDelta-=(now.y-last.y)*.004;turnDelta-=Math.atan2(Math.sin(now.angle-last.angle),Math.cos(now.angle-last.angle));}
+   else{
+     const dx=now.x-last.x,dy=now.y-last.y;
+     const angleDelta=Math.atan2(Math.sin(now.angle-last.angle),Math.cos(now.angle-last.angle));
+     zoomDelta+=Math.log(now.d/last.d);
+     if(!twoFinger)twoFinger={totalX:0,totalY:0,totalAngle:0,mode:null,centreStart:false};
+     twoFinger.totalX+=dx;twoFinger.totalY+=dy;twoFinger.totalAngle+=angleDelta;
+     if(!twoFinger.mode){
+       if(Math.abs(twoFinger.totalAngle)>=.15&&Math.hypot(twoFinger.totalX,twoFinger.totalY)<18)twoFinger.mode='rotate';
+       else twoFinger.mode=classifyTwoFingerGesture(twoFinger.totalX,twoFinger.totalY,twoFinger.centreStart);
+       if(twoFinger.mode==='pan'){panX+=twoFinger.totalX;panY+=twoFinger.totalY;}
+       else if(twoFinger.mode==='tilt')tiltDelta-=twoFinger.totalY*.004;
+       else if(twoFinger.mode==='rotate')turnDelta-=twoFinger.totalAngle;
+     }else if(twoFinger.mode==='pan'){panX+=dx;panY+=dy;}
+     else if(twoFinger.mode==='tilt')tiltDelta-=dy*.004;
+     else if(twoFinger.mode==='rotate')turnDelta-=angleDelta;
+   }
    if(!touchFrame)touchFrame=requestAnimationFrame(applyTouch);
  },{capture:true});
- function releaseTouch(e){if(!fingers.has(e.pointerId))return;flushTouch();fingers.delete(e.pointerId);previous=measure();if(!fingers.size)c.enableInputs=true;}
+ function releaseTouch(e){if(!fingers.has(e.pointerId))return;flushTouch();fingers.delete(e.pointerId);previous=measure();if(fingers.size<2)twoFinger=null;if(!fingers.size)c.enableInputs=true;}
  for(const event of ['pointerup','pointercancel','lostpointercapture'])canvas.addEventListener(event,releaseTouch);
  window.addEventListener('blur',clearTouch);
  document.addEventListener('visibilitychange',()=>{if(document.hidden)clearTouch();});

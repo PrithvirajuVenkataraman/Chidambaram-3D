@@ -9,7 +9,7 @@ Explore the world in an interactive 3D map, from city skylines and famous landma
 - Streamed photorealistic 3D terrain and architecture through CesiumJS and Google Photorealistic 3D Tiles.
 - Standard map fallback using MapLibre GL JS and OpenFreeMap.
 - Curated destinations across the United States, Europe, Canada, Asia, Oceania and selected other regions.
-- Interactive camera controls, destination search and voice navigation where supported by the browser.
+- Interactive camera controls, destination search and voice navigation where supported by the browser. On touch screens, two-finger diagonal drags pan without changing pitch; tilt requires a mostly vertical two-finger drag starting near the centre.
 - Adaptive graphics settings: Auto, Performance, Balanced, HD and Ultra HD.
 - Progressive tile refinement and rendering diagnostics for frame rate, tile loading and tile memory.
 - Independent landmark, freeway and street label controls. Street names are off by default to reduce processing.
