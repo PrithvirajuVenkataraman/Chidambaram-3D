@@ -28,7 +28,7 @@ Explore the world in an interactive 3D map, from city skylines and famous landma
 
 ## Rendering architecture
 
-The adaptive rendering controller uses device capability signals, measured frame times and tile loading pressure to adjust resolution and geometry detail. During navigation, it prioritizes a usable scene; when the camera stops, it progressively refines visible tiles. Manual graphics settings remain available.
+The adaptive rendering controller uses device capability signals, measured frame times and tile loading pressure to adjust resolution and geometry detail. During navigation, it temporarily relaxes tile detail, culls requests that are likely to leave the viewport and pauses flight-destination preloading; when the camera stops, it restores the selected quality and progressively refines visible tiles. Manual graphics settings remain available.
 
 Open Settings > Rendering diagnostics to inspect the current rendering state. Tile memory is an estimate of tile resource usage, not total GPU memory.
 

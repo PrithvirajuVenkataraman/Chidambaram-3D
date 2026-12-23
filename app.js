@@ -57,10 +57,9 @@ let collisionDirty=true, collisionStamp='', collisionLast=0;
 const collisionCanvas=document.createElement('canvas'),collisionContext=collisionCanvas.getContext('2d'),collisionWidths=new Map();
 function resolveLabelCollisions(v){
  if(mode!=='photo'||nightEnabled||photoWarming)return;
- const now=performance.now();if(now-collisionLast<(sceneMoving?200:100))return;const c=v.camera,p=c.positionWC,d=c.directionWC,u=c.upWC,canvas=v.scene.canvas;
+ const now=performance.now();if(now-collisionLast<(sceneMoving?400:100))return;const c=v.camera,p=c.positionWC,d=c.directionWC,u=c.upWC,canvas=v.scene.canvas;
  const stamp=[p.x,p.y,p.z,d.x,d.y,d.z,u.x,u.y,u.z,canvas.clientWidth,canvas.clientHeight].join(':');
  if(!collisionDirty&&stamp===collisionStamp)return;
- if(now-collisionLast<(sceneMoving?200:100))return;
  collisionLast=now;collisionStamp=stamp;collisionDirty=false;
  if(collisionWidths.size>4096)collisionWidths.clear();const grid=new Map(),cell=64,screen=new Cesium.Cartesian2(),deltaScratch=new Cesium.Cartesian3(),w=canvas.clientWidth,h=canvas.clientHeight;
  function place(label){
@@ -148,7 +147,11 @@ function parseRoads(elements,center){
  }
  }
  }
- return [...routes.sort((a,b)=>a.priority-b.priority||a.dist-b.dist),...names.sort((a,b)=>a.dist-b.dist)];
+ // Bound label creation, height sampling and collision work in dense areas.
+ return [
+  ...routes.sort((a,b)=>a.priority-b.priority||a.dist-b.dist).slice(0,192),
+  ...names.sort((a,b)=>a.dist-b.dist).slice(0,128)
+ ];
 }
 // Decode the same OpenFreeMap vector source used by the aerial basemap.
 async function vectorRoads(p,signal){
@@ -250,7 +253,7 @@ function trafficDiagnostics(message){const el=document.getElementById('trafficDi
 function wireTraffic(v){
  if(trafficViewer===v)return;trafficViewer=v;trafficSource=new Cesium.CustomDataSource('Simulated traffic');v.dataSources.add(trafficSource);
  v.scene.preUpdate.addEventListener(()=>{
- const now=performance.now();const dt=trafficLast?Math.max(0,Math.min(.1,(now-trafficLast)/1000)):0;trafficLast=now;sceneFrames++;if(now-sceneFrameStart>=2000){sceneFPS=sceneFrames*1000/Math.max(1,now-sceneFrameStart);sceneFrames=0;sceneFrameStart=now;}if(mode!=='photo'||photoWarming||photoBusy||nightEnabled||document.hidden){if(trafficKey||trafficCars.length)clearTraffic();return;}if(!sceneStableSince)sceneStableSince=now;const stageElapsed=now-sceneStableSince;const canStartTraffic=(sceneStageReady&&stageElapsed>=1800)||stageElapsed>=10000;
+ const now=performance.now();const dt=trafficLast?Math.max(0,Math.min(.1,(now-trafficLast)/1000)):0;trafficLast=now;sceneFrames++;if(now-sceneFrameStart>=2000){sceneFPS=sceneFrames*1000/Math.max(1,now-sceneFrameStart);sceneFrames=0;sceneFrameStart=now;}if(mode!=='photo'||photoWarming||photoBusy||nightEnabled||document.hidden){if(trafficKey||trafficCars.length)clearTraffic();return;}if(sceneMoving)return;if(!sceneStableSince)sceneStableSince=now;const stageElapsed=now-sceneStableSince;const canStartTraffic=(sceneStageReady&&stageElapsed>=1800)||stageElapsed>=10000;
  const p=trafficArea(v);trafficDiagnostics(!p?'Traffic: zoom closer':!canStartTraffic?'Traffic: waiting for map':trafficPending?'Traffic: loading roads/models':`Traffic: ${trafficCars.filter(c=>c.heightValid).length}/${trafficCars.length} positioned`);if(!p){if(trafficKey||trafficCars.length)clearTraffic();return;}
  if(!sceneMoving&&canStartTraffic&&now-trafficCheck>2500){trafficCheck=now;const key=Math.round(p.lon*250)+':'+Math.round(p.lat*250);if(!trafficPending&&(!trafficCars.length||!trafficCenter||Math.hypot((p.lon-trafficCenter.lon)*111320*Math.cos(p.lat*Math.PI/180),(p.lat-trafficCenter.lat)*111320)>450))loadTraffic(v,p,key);}
  for(const car of trafficCars){let r=car.road;if(car.heightValid){const remaining=r.length-car.d;const target=remaining<18?Math.max(3,car.speed*remaining/18):car.speed;car.currentSpeed=(car.currentSpeed??target)+(target-(car.currentSpeed??target))*(1-Math.exp(-dt*3));car.d+=car.currentSpeed*dt;}if(car.d>=r.length){const end=r.line[r.line.length-1],key=Math.round(end[0]*100000)+':'+Math.round(end[1]*100000),options=(trafficGraph.get(key)||[]).filter(e=>e.line.length>1&&Math.hypot(e.line[1][0]-r.line[r.line.length-2][0],e.line[1][1]-r.line[r.line.length-2][1])>0.000015);if(options.length){const overflow=car.d-r.length;r=car.road=options[Math.floor(Math.random()*options.length)];car.d=Math.min(overflow,r.length);}else{car.d=r.length;car.finishedAt??=now;if(now-car.finishedAt>1500){trafficSource.entities.remove(car.entity);car.retired=true;continue;}}}let i=1;while(i<r.cumulative.length-1&&r.cumulative[i]<car.d)i++;const a=r.line[i-1],b=r.line[i],t=(car.d-r.cumulative[i-1])/Math.max(.01,r.cumulative[i]-r.cumulative[i-1]);const lon=a[0]+(b[0]-a[0])*t,lat=a[1]+(b[1]-a[1])*t;
@@ -387,8 +390,19 @@ function currentGraphics(){return graphics[effectiveQuality]}
 // One controller owns geometry, resolution, tile pressure and diagnostics.
 function streamingPolicy(g,moving,pending,processing,connection){
  const constrained=!!connection?.saveData||['slow-2g','2g','3g'].includes(connection?.effectiveType);
+ if(!moving)return {sse:g.sse,delay:0,cull:false,cullMultiplier:60,preload:!constrained};
  const pressure=pending+processing;
- return {sse:g.sse*(moving&&(constrained||pressure>24)?1.5:1),delay:moving?(constrained?.15:.05):0,cull:moving&&(constrained||pressure>24),preload:!constrained};
+ // While dragging, favour a complete coarse scene over chasing stationary
+ // detail for tiles that may already be leaving the viewport. The selected
+ // quality is restored as soon as movement ends.
+ const pressureFactor=constrained||pressure>24?1.5:1;
+ return {
+  sse:Math.min(32,Math.max(12,g.sse*1.5)*pressureFactor),
+  delay:constrained?.35:.25,
+  cull:true,
+  cullMultiplier:20,
+  preload:false
+ };
 }
 const frameRates=[30,60,90,120,144,165,180,240,360,480];
 let frameChoice='auto',refreshCap=60,frameTarget=60;
@@ -421,6 +435,7 @@ const adaptiveRenderer=(()=>{
  t.foveatedScreenSpaceError=true;
  t.foveatedTimeDelay=p.delay;
  t.cullRequestsWhileMoving=p.cull;
+ t.cullRequestsWhileMovingMultiplier=p.cullMultiplier;
  t.preloadFlightDestinations=p.preload;
  stage=sceneMoving?'Navigating':t.tilesLoaded?'Target detail':'Streaming';
  viewer?.scene.requestRender();}
