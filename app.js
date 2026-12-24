@@ -835,8 +835,7 @@ const WATER_ANCHORS=[
  [151.21,-33.86],[103.86,1.28],[55.14,25.09],[55.137,25.115],[-0.08,51.50],[114.17,22.29]
 ];
 function livingCityKinds(placeKey,lon,lat){
- const kinds=['planes','streetlights'];
- if(WATER_ANCHORS.some(([x,y])=>Math.hypot((lon-x)*111320*Math.cos(lat*Math.PI/180),(lat-y)*110540)<9000))kinds.push('boats');
+ const kinds=['streetlights'];
  if(['bellagio','strip','vegas','sphere'].includes(placeKey)||Math.hypot((lon+115.176)*111320,(lat-36.1127)*110540)<2500)kinds.push('fountains');
  return kinds;
 }

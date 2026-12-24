@@ -92,13 +92,13 @@ test('live sky maps weather codes to fog and precipitation',()=>{
   assert.ok(html.includes('id="weatherHud"'));
   assert.ok(html.includes('id="liveSkyToggle"'));
 });
-test('living city chooses planes boats and fountains by place',()=>{
+test('living city streetlights and fountains only',()=>{
   const start=js.indexOf('const WATER_ANCHORS');
   const end=js.indexOf('\nlet livingCityEnabled',start);
   assert.ok(start>=0&&end>start,'living city helpers should be present');
   const helpers=vm.runInNewContext(js.slice(start,end)+';({livingCityKinds,fountainHeight})');
-  assert.deepEqual([...helpers.livingCityKinds('bellagio',-115.176,36.1127)].sort(),['fountains','planes','streetlights']);
-  assert.ok(helpers.livingCityKinds('sfbay',-122.42,37.81).includes('boats'));
+  assert.deepEqual([...helpers.livingCityKinds('bellagio',-115.176,36.1127)].sort(),['fountains','streetlights']);
+  assert.ok(!helpers.livingCityKinds('sfbay',-122.42,37.81).includes('boats'));
   assert.ok(!helpers.livingCityKinds('phoenix',-112.07,33.45).includes('boats'));
   assert.ok(helpers.fountainHeight(.5)>40);
   assert.equal(helpers.fountainHeight(0),0);
