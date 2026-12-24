@@ -388,8 +388,9 @@ function initialQuality(){const lowMemory=navigator.deviceMemory!==undefined&&na
 effectiveQuality=qualityChoice==='auto'?'performance':qualityChoice;
 function currentGraphics(){return graphics[effectiveQuality]}
 // One controller owns geometry, resolution, tile pressure and diagnostics.
-function streamingPolicy(g,moving,pending,processing,connection){
+function streamingPolicy(g,moving,pending,processing,connection,detailBoost=1){
  const constrained=!!connection?.saveData||['slow-2g','2g','3g'].includes(connection?.effectiveType);
+ if(detailBoost>1.08)return {sse:Math.min(8/detailBoost,Math.max(1,g.sse/detailBoost)),delay:0,cull:false,cullMultiplier:60,preload:!constrained};
  if(!moving)return {sse:g.sse,delay:0,cull:false,cullMultiplier:60,preload:!constrained};
  const pressure=pending+processing;
  // While dragging, favour a complete coarse scene over chasing stationary
@@ -429,7 +430,7 @@ const adaptiveRenderer=(()=>{
  function detail(){if(!tiles)return;observe(tiles);const t=tiles,g=currentGraphics();
  // Cesium computes screen-space error from camera distance on every frame.
  // Keep the target stable during zoom, pan and rotation.
- const p=streamingPolicy(g,sceneMoving,pending,processing,navigator.connection);
+ const p=streamingPolicy(g,sceneMoving,pending,processing,navigator.connection,tourDetailBoost);
  t.maximumScreenSpaceError=photoWarming?Math.max(24,p.sse):p.sse;
  t.dynamicScreenSpaceError=false;
  t.foveatedScreenSpaceError=true;
@@ -1571,23 +1572,23 @@ let skylineTargetLookHeading=0,skylineTargetLookPitch=0;const skylinePointers=ne
 function updateBinocularOverlay(){
  const overlay=$('binocularOverlay'),active=skylineTourRunning&&skylineTargetMagnification>1.08;
  overlay.hidden=!active;if(!active)return;
- const w=window.innerWidth,h=window.innerHeight,r=Math.min(w,h)*.36,cy=h*.48,offset=r*.54;
+ const w=window.innerWidth,h=window.innerHeight,r=Math.min(w*.42,h*.30),cy=h*.42,offset=r*.58;
  const left=w/2-offset,right=w/2+offset;
- const circle=(cx)=>`M ${cx-r} ${cy} a ${r} ${r} 0 1 0 ${r*2} 0 a ${r} ${r} 0 1 0 ${-r*2} 0`;
- $('binocularMask').setAttribute('d',`M0 0H${w}V${h}H0Z ${circle(left)} ${circle(right)}`);
- for(const [id,cx] of [['binocularLensLeft',left],['binocularLensRight',right]]){const lens=$(id);lens.setAttribute('cx',cx);lens.setAttribute('cy',cy);lens.setAttribute('r',r);}
+ const maskRect=$('binocularMaskRect');maskRect.setAttribute('width',w);maskRect.setAttribute('height',h);
+ for(const [id,cx] of [['binocularLensLeft',left],['binocularLensRight',right],['binocularCutoutLeft',left],['binocularCutoutRight',right]]){const lens=$(id);lens.setAttribute('cx',cx);lens.setAttribute('cy',cy);lens.setAttribute('r',r);}
  $('binocularReticle').setAttribute('d',`M${w/2-18} ${cy}H${w/2-6}M${w/2+6} ${cy}H${w/2+18}M${w/2} ${cy-18}V${cy-6}M${w/2} ${cy+6}V${cy+18}`);
  $('binocularLabel').textContent=`${skylineTargetMagnification.toFixed(1)}× · Manhattan`;
  const b=$('binocularButton');b.setAttribute('aria-pressed',String(active));b.textContent=active?'Lower binoculars':'Binoculars';
 }
-function setBinocularMagnification(value){skylineTargetMagnification=Math.max(1,Math.min(4,value));updateBinocularOverlay();}
+function setBinocularMagnification(value){skylineTargetMagnification=Math.max(1,Math.min(4,value));tourDetailBoost=skylineTargetMagnification;applyTileDetail();updateBinocularOverlay();}
 function loadSkylineMusic(){
- $('skylineMusicPlayer').innerHTML=`<iframe title="Alicia Keys — Empire State of Mind (Part II) Broken Down (Official Video)" src="https://www.youtube-nocookie.com/embed/${SKYLINE_SONG_ID}?autoplay=1&playsinline=1&rel=0&loop=1&playlist=${SKYLINE_SONG_ID}" allow="autoplay; encrypted-media; picture-in-picture" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe>`;
+ $('skylineMusicPlayer').innerHTML=`<iframe title="Alicia Keys — Empire State of Mind (Part II) Broken Down (Official Video)" src="https://www.youtube-nocookie.com/embed/${SKYLINE_SONG_ID}?autoplay=1&mute=0&playsinline=1&rel=0&loop=1&playlist=${SKYLINE_SONG_ID}" allow="autoplay; encrypted-media; picture-in-picture" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe>`;
+ const play=$('skylinePlaySong');if(play){play.hidden=false;play.textContent='▶ Play song';}
 }
 function stopSkylineTour(){
  skylineTourRunning=false;cancelAnimationFrame(skylineTourFrame);
  if(skylineAudio){skylineAudio.close().catch(()=>{});skylineAudio=null;skylineRotorGain=null;}
- skylineMagnification=skylineTargetMagnification=1;skylineLookHeading=skylineLookPitch=skylineTargetLookHeading=skylineTargetLookPitch=0;
+ skylineMagnification=skylineTargetMagnification=1;tourDetailBoost=1;applyTileDetail();skylineLookHeading=skylineLookPitch=skylineTargetLookHeading=skylineTargetLookPitch=0;
  skylinePointers.clear();skylinePinchDistance=0;
  $('skylineMusicPlayer').innerHTML='';$('skylineHud').hidden=true;$('binocularOverlay').hidden=true;
  document.body.classList.remove('skyline-touring');
@@ -1603,7 +1604,7 @@ function startSkylineTour(){
  if(mode!=='photo'||!viewer||photoBusy){status('Enable photorealistic 3D before starting the NYC helicopter tour.');return;}
  ++cameraNavigationEpoch;++starFlightEpoch;active='manhattan';
  const v=viewer,C=Cesium;v.camera.cancelFlight();skylineTourRunning=true;
- skylineMagnification=skylineTargetMagnification=1;skylineLookHeading=skylineLookPitch=skylineTargetLookHeading=skylineTargetLookPitch=0;
+ skylineMagnification=skylineTargetMagnification=1;tourDetailBoost=1.4;applyTileDetail();skylineLookHeading=skylineLookPitch=skylineTargetLookHeading=skylineTargetLookPitch=0;
  const b=$('skylineTour');b.textContent='Stop helicopter tour';b.setAttribute('aria-pressed','true');
  showPanel(false);document.body.classList.add('skyline-touring');$('skylineHud').hidden=false;loadSkylineMusic();skylineRotor();updateBinocularOverlay();
  const target=C.Cartesian3.fromDegrees(-73.9855,40.7505,180);let start=0;
@@ -1629,6 +1630,7 @@ $('tramTour').onclick=startTramTour;
 $('stopTramTour').onclick=stopTramTour;
 $('stopSkylineTour').onclick=stopSkylineTour;
 $('binocularButton').onclick=()=>setBinocularMagnification(skylineTargetMagnification>1.08?1:2.6);
+$('skylinePlaySong').onclick=()=>{loadSkylineMusic();const play=$('skylinePlaySong');play.textContent='Song starting…';setTimeout(()=>{if(skylineTourRunning)play.hidden=true;},2500);};
 document.addEventListener('keydown',e=>{
  if(!skylineTourRunning)return;
  if(e.key==='Escape')stopSkylineTour();

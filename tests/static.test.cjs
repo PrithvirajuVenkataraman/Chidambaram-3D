@@ -13,6 +13,10 @@ test('dragging relaxes tile detail and culls stale requests',()=>{
     const stationary=streamingPolicy({sse},false,0,0,{effectiveType:'4g'});
     assert.equal(stationary.sse,sse);
     assert.equal(stationary.delay,0);
+    const binocular=streamingPolicy({sse},true,0,0,{effectiveType:'4g'},2.6);
+    assert.ok(binocular.sse<stationary.sse);
+    assert.equal(binocular.cull,false);
+    assert.equal(binocular.preload,true);
   }
 });
 test('two-finger diagonal drag pans and only centre-start vertical drag tilts',()=>{
@@ -51,6 +55,12 @@ test('helicopter binocular zoom and official music embed are wired',()=>{
   for(const id of ['skylineHud','skylineMusicPlayer','binocularButton','stopSkylineTour','binocularOverlay','binocularLabel'])assert.ok(html.includes('id="'+id+'"'),id);
   assert.ok(js.includes("SKYLINE_SONG_ID='a-bCVe5PR8E'"));
   assert.ok(js.includes('youtube-nocookie.com/embed/'));
+  assert.ok(html.includes('id="binocularCutout"'));
+  assert.ok(html.includes('id="skylinePlaySong"'));
+  assert.ok(js.includes('tourDetailBoost'));
+  const css=fs.readFileSync('style.css','utf8');
+  assert.ok(css.includes('justify-content:center'));
+  assert.ok(css.includes('width:min(420px,100%)'));
   assert.ok(!js.includes('.mp3'));
 });
 test('fresh landmark override rebuilds the Las Vegas Sphere',()=>{
