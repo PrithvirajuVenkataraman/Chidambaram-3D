@@ -43,3 +43,16 @@ test('helicopter binocular zoom and official music embed are wired',()=>{
   assert.ok(js.includes('youtube-nocookie.com/embed/'));
   assert.ok(!js.includes('.mp3'));
 });
+test('fresh landmark override rebuilds the Las Vegas Sphere',()=>{
+  const start=js.indexOf('function sphereCapParams');
+  const end=js.indexOf('\nconst FRESH_LANDMARKS',start);
+  assert.ok(start>=0&&end>start,'sphere geometry helper should be present');
+  const sphereCapParams=vm.runInNewContext(js.slice(start,end)+';sphereCapParams');
+  const p=sphereCapParams(157,112);
+  assert.ok(Math.abs(p.radius-83.5)<0.2);
+  assert.ok(Math.abs(p.centerHeight-28.5)<0.2);
+  assert.ok(p.maximumCone>Math.PI/2&&p.maximumCone<Math.PI);
+  assert.ok(js.includes("id:'las-vegas-sphere'"));
+  assert.ok(js.includes('ClippingPolygonCollection'));
+  assert.ok(js.includes('drawSphereShow'));
+});
