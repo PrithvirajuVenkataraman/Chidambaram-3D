@@ -771,6 +771,127 @@ function wireLiveSky(v){
  });
  v.camera.moveEnd.addEventListener(()=>{const p=viewCenter();if(p)scheduleLiveSky(p.lon,p.lat);});
 }
+const WATER_ANCHORS=[
+ [-122.42,37.81],[-117.17,32.69],[-118.42,33.74],[-73.99,40.70],[-87.60,41.89],[-80.13,25.78],
+ [151.21,-33.86],[103.86,1.28],[55.14,25.09],[55.137,25.115],[-0.08,51.50],[114.17,22.29]
+];
+function livingCityKinds(placeKey,lon,lat){
+ const kinds=['planes','birds','streetlights'];
+ if(WATER_ANCHORS.some(([x,y])=>Math.hypot((lon-x)*111320*Math.cos(lat*Math.PI/180),(lat-y)*110540)<9000))kinds.push('boats');
+ if(['bellagio','strip','vegas','sphere'].includes(placeKey)||Math.hypot((lon+115.176)*111320,(lat-36.1127)*110540)<2500)kinds.push('fountains');
+ return kinds;
+}
+function fountainHeight(t){return 48*4*t*(1-t);}
+let livingCityEnabled=true,livingCityCenter=null,livingCityKey='',livingCityAbort=null,livingCityLastFrame=0;
+let livingBillboards=null,livingPoints=null,livingActors=[],streetlightPoints=[],trafficLightPoints=[];
+function livingSprite(kind){
+ const canvas=document.createElement('canvas');canvas.width=128;canvas.height=128;
+ const ctx=canvas.getContext('2d');ctx.translate(64,64);
+ if(kind==='plane'){
+   ctx.fillStyle='rgba(245,250,252,.96)';
+   ctx.beginPath();ctx.moveTo(0,-52);ctx.lineTo(9,-12);ctx.lineTo(52,24);ctx.lineTo(52,36);ctx.lineTo(10,24);ctx.lineTo(8,46);ctx.lineTo(22,58);ctx.lineTo(22,66);ctx.lineTo(0,60);ctx.lineTo(-22,66);ctx.lineTo(-22,58);ctx.lineTo(-8,46);ctx.lineTo(-10,24);ctx.lineTo(-52,36);ctx.lineTo(-52,24);ctx.lineTo(-9,-12);ctx.closePath();ctx.fill();
+ }else if(kind==='boat'){
+   ctx.fillStyle='#f8fafc';ctx.beginPath();ctx.moveTo(0,-54);ctx.lineTo(0,24);ctx.lineTo(38,24);ctx.closePath();ctx.fill();
+   ctx.fillStyle='#bae6fd';ctx.beginPath();ctx.moveTo(-4,-38);ctx.lineTo(-4,24);ctx.lineTo(-34,24);ctx.closePath();ctx.fill();
+   ctx.fillStyle='#7c2d12';ctx.beginPath();ctx.moveTo(-46,30);ctx.lineTo(48,30);ctx.lineTo(34,50);ctx.lineTo(-32,50);ctx.closePath();ctx.fill();
+ }else{
+   ctx.strokeStyle='rgba(15,23,42,.92)';ctx.lineWidth=7;ctx.lineCap='round';
+   ctx.beginPath();ctx.moveTo(-48,8);ctx.quadraticCurveTo(-24,-22,0,4);ctx.quadraticCurveTo(24,-22,48,8);ctx.stroke();
+ }
+ return canvas;
+}
+function clearLivingCity(){
+ if(livingBillboards)livingBillboards.removeAll();
+ if(livingPoints)livingPoints.removeAll();
+ livingActors=[];streetlightPoints=[];trafficLightPoints=[];
+}
+async function loadStreetlights(center){
+ livingCityAbort?.abort();const ctrl=new AbortController();livingCityAbort=ctrl;
+ const query='[out:json][timeout:8];way(around:1300,'+center.lat.toFixed(5)+','+center.lon.toFixed(5)+')[highway~"^(motorway|trunk|primary|secondary|tertiary|residential)$"];out geom 180;';
+ try{
+   const response=await fetch('https://overpass-api.de/api/interpreter',{method:'POST',body:new URLSearchParams({data:query}),signal:ctrl.signal});
+   if(!response.ok)throw Error('Roads unavailable');
+   const data=await response.json();if(ctrl.signal.aborted||!livingCityEnabled||!livingPoints)return;
+   let count=0;
+   for(const way of data.elements||[]){
+     const geometry=way.geometry||[];
+     for(let i=0;i<geometry.length&&count<260;i+=2){
+       const p=geometry[i];
+       const point=livingPoints.add({position:Cesium.Cartesian3.fromDegrees(p.lon,p.lat,18),color:Cesium.Color.fromCssColorString('#ffd27a').withAlpha(.95),pixelSize:4});
+       streetlightPoints.push(point);count++;
+     }
+     if(count>=260)break;
+   }
+ }catch(e){if(e.name!=='AbortError')console.warn('Streetlights unavailable',e);}
+}
+function buildLivingCity(v,center){
+ clearLivingCity();livingCityCenter=center;
+ if(!livingBillboards){livingBillboards=new Cesium.BillboardCollection({scene:v.scene});v.scene.primitives.add(livingBillboards);}
+ if(!livingPoints){livingPoints=new Cesium.PointPrimitiveCollection();v.scene.primitives.add(livingPoints);}
+ const kinds=livingCityKinds(active,center.lon,center.lat);
+ const addActor=(kind,lon,lat,height,width,speed,radius,phase)=>{
+   const billboard=livingBillboards.add({position:Cesium.Cartesian3.fromDegrees(lon,lat,height),image:livingSprite(kind),width,height:width,distanceDisplayCondition:new Cesium.DistanceDisplayCondition(0,60000)});
+   livingActors.push({kind,billboard,centerLon:lon,centerLat:lat,height,speed,radius,phase});
+ };
+ if(kinds.includes('planes'))for(let i=0;i<5;i++)addActor('plane',center.lon,center.lat,1500+i*420,95,55+i*9,5200+i*900,i*1.37);
+ if(kinds.includes('boats'))for(let i=0;i<7;i++)addActor('boat',center.lon+(i-3)*.006,center.lat+((i%3)-1)*.004,8,54,7+i,420+i*90,i*.83);
+ if(kinds.includes('birds'))for(let i=0;i<18;i++)addActor('bird',center.lon,center.lat,180+(i%5)*28,34,22+(i%4)*4,260+(i%6)*55,i*.47);
+ if(kinds.includes('fountains')){
+   for(let i=0;i<240;i++){
+     const point=livingPoints.add({position:Cesium.Cartesian3.fromDegrees(-115.176,36.1127,620),color:Cesium.Color.fromCssColorString('#bfefff').withAlpha(.88),pixelSize:3});
+     livingActors.push({kind:'fountain',point,phase:i/240,angle:i*2.39996,spread:.25+(i%9)/14});
+   }
+ }
+ if(kinds.includes('streetlights'))loadStreetlights(center);
+}
+function scheduleLivingCity(){
+ if(!livingCityEnabled||mode!=='photo'||!viewer)return;
+ const center=viewCenter();if(!center||center.range>30000)return;
+ const key=Math.round(center.lon*100)+':'+Math.round(center.lat*100)+':'+active;
+ if(key===livingCityKey)return;livingCityKey=key;buildLivingCity(viewer,center);
+}
+function updateTrafficLights(){
+ if(!livingCityEnabled||!livingPoints)return;
+ const dark=viewLighting==='night3d'||(liveWeather&&liveWeather.is_day===0);
+ while(trafficLightPoints.length<trafficCars.length*2){
+   trafficLightPoints.push(livingPoints.add({position:Cesium.Cartesian3.fromDegrees(0,0,-1000),color:Cesium.Color.WHITE,pixelSize:4}));
+ }
+ trafficLightPoints.forEach((point,index)=>{
+   const car=trafficCars[Math.floor(index/2)];
+   if(!dark||!car||!Number.isFinite(car.lon)||!Number.isFinite(car.height)){point.show=false;return;}
+   const front=index%2===0,offset=front?2.4:-2.4,heading=car.heading||0;
+   const lon=car.lon+Math.sin(heading)*offset/(111320*Math.cos(car.lat*Math.PI/180));
+   const lat=car.lat+Math.cos(heading)*offset/110540;
+   point.position=Cesium.Cartesian3.fromDegrees(lon,lat,car.height+1);
+   point.color=front?Cesium.Color.fromCssColorString('#fff7cc'):Cesium.Color.fromCssColorString('#ff3b30');
+   point.show=true;
+ });
+}
+function wireLivingCity(v){
+ v.camera.moveEnd.addEventListener(scheduleLivingCity);
+ v.scene.preRender.addEventListener(()=>{
+   if(!livingCityEnabled||mode!=='photo')return;
+   const now=performance.now(),dt=Math.min(.05,(now-livingCityLastFrame)/1000||0);livingCityLastFrame=now;
+   const dark=viewLighting==='night3d'||(liveWeather&&liveWeather.is_day===0);
+   for(const point of streetlightPoints)point.show=dark;
+   updateTrafficLights();
+   for(const actor of livingActors){
+     if(actor.kind==='fountain'){
+       const t=(now/2600+actor.phase)%1,radius=42*actor.spread*t;
+       const lon=-115.176+Math.cos(actor.angle)*radius/(111320*Math.cos(36.1127*Math.PI/180));
+       const lat=36.1127+Math.sin(actor.angle)*radius/110540;
+       actor.point.position=Cesium.Cartesian3.fromDegrees(lon,lat,620+fountainHeight(t));
+       continue;
+     }
+     actor.phase+=dt*actor.speed/Math.max(80,actor.radius);
+     const lon=actor.centerLon+Math.cos(actor.phase)*actor.radius/(111320*Math.cos(actor.centerLat*Math.PI/180));
+     const lat=actor.centerLat+Math.sin(actor.phase)*actor.radius/110540;
+     const bob=actor.kind==='bird'?Math.sin(now/180+actor.phase*8)*5:actor.kind==='boat'?Math.sin(now/900+actor.phase*5)*.7:0;
+     actor.billboard.position=Cesium.Cartesian3.fromDegrees(lon,lat,actor.height+bob);
+     actor.billboard.rotation=-(actor.phase+Math.PI/2);
+   }
+ });
+}
 const FRESH_LANDMARKS=[
  {id:'las-vegas-sphere',name:'Sphere · live reconstruction',lon:-115.16194,lat:36.12111,width:157,height:112,clipRadius:84,showDistance:16000}
 ];
@@ -881,7 +1002,7 @@ async function installFreshLandmarks(v,tileset){
  });
 }
 let tileRecoveryAttempts=0,lastPhotoToken='';
-async function photo(provided,{automatic=false,recovery=false}={}){if(photoBusy)return;const token=typeof provided==='string'?provided:$('ionToken').value.trim();if(!token){$('modalStatus').textContent='Enter a scoped Cesium ion token.';return}lastPhotoToken=token;if(!recovery)tileRecoveryAttempts=0;photoBusy=true;photoWarming=true;clearTimeout(roadTimer);clearTimeout(poiTimer);roadAbort?.abort();poiAbort?.abort();$('startCesium').disabled=true;$('modalStatus').textContent='Connecting to photo-textured 3D tiles…';chip('CONNECTING PHOTO 3D');try{await loadCesium();Cesium.Ion.defaultAccessToken=token;if(!viewer){$('cesium').hidden=false;viewer=new Cesium.Viewer('cesium',{globe:new Cesium.Globe(Cesium.Ellipsoid.WGS84),baseLayer:false,animation:false,timeline:false,geocoder:false,homeButton:false,navigationHelpButton:false,sceneModePicker:false,baseLayerPicker:false,fullscreenButton:false,infoBox:false,selectionIndicator:false,requestRenderMode:true,maximumRenderTimeChange:Infinity,scene3DOnly:true,shadows:false});viewer.scene.globe.show=true;viewer.useDefaultRenderLoop=false;viewer.scene.requestRenderMode=false;configureCamera(viewer);wirePhotoLabels(viewer);wireTraffic(viewer);wireLiveSky(viewer);/* Experimental coastal renderer disabled pending GPU validation. */startQualityMonitor(viewer);applyGraphics();}
+async function photo(provided,{automatic=false,recovery=false}={}){if(photoBusy)return;const token=typeof provided==='string'?provided:$('ionToken').value.trim();if(!token){$('modalStatus').textContent='Enter a scoped Cesium ion token.';return}lastPhotoToken=token;if(!recovery)tileRecoveryAttempts=0;photoBusy=true;photoWarming=true;clearTimeout(roadTimer);clearTimeout(poiTimer);roadAbort?.abort();poiAbort?.abort();$('startCesium').disabled=true;$('modalStatus').textContent='Connecting to photo-textured 3D tiles…';chip('CONNECTING PHOTO 3D');try{await loadCesium();Cesium.Ion.defaultAccessToken=token;if(!viewer){$('cesium').hidden=false;viewer=new Cesium.Viewer('cesium',{globe:new Cesium.Globe(Cesium.Ellipsoid.WGS84),baseLayer:false,animation:false,timeline:false,geocoder:false,homeButton:false,navigationHelpButton:false,sceneModePicker:false,baseLayerPicker:false,fullscreenButton:false,infoBox:false,selectionIndicator:false,requestRenderMode:true,maximumRenderTimeChange:Infinity,scene3DOnly:true,shadows:false});viewer.scene.globe.show=true;viewer.useDefaultRenderLoop=false;viewer.scene.requestRenderMode=false;configureCamera(viewer);wirePhotoLabels(viewer);wireTraffic(viewer);wireLiveSky(viewer);wireLivingCity(viewer);/* Experimental coastal renderer disabled pending GPU validation. */startQualityMonitor(viewer);applyGraphics();}
 if(tiles){viewer.scene.primitives.remove(tiles);tiles=null}tiles=await Cesium.createGooglePhotorealistic3DTileset({maximumScreenSpaceError:Math.max(24,currentGraphics().sse),cacheBytes:currentGraphics().cache*1048576,maximumCacheOverflowBytes:currentGraphics().overflow*1048576});viewer.scene.primitives.add(tiles);installFreshLandmarks(viewer,tiles);if(map){for(const marker of poiMarkers)marker.remove();poiMarkers=[];map.remove();map=null;ready=false;}applyGraphics();applyTileDetail();$('map').hidden=true;$('cesium').hidden=false;mode='photo';$('aerialMode').classList.remove('selected');$('standardMode').classList.remove('selected');$('photorealMode').classList.add('selected');$('dataNotice').textContent='';chip('PHOTO 3D ACTIVE');status('Streaming photorealistic tiles.');$('ionToken').value='';modal(false);viewer.useDefaultRenderLoop=true;viewer.resize();if(automatic&&!recovery&&!starKeys.has(active)&&!regions[active]){const p=places[active];viewer.camera.viewBoundingSphere(new Cesium.BoundingSphere(Cesium.Cartesian3.fromDegrees(p[1],p[2]),200),new Cesium.HeadingPitchRange(-.45,-.8,Math.max(650,1200*Math.pow(2,16-p[3]))));}else jump(active);applyNight();const startupTiles=tiles;let finished=false;let removeReady;const finish=()=>{if(finished)return;finished=true;removeReady?.();if(tiles!==startupTiles)return;photoWarming=false;if(mode==='photo'){if(qualityChoice==='auto'){effectiveQuality='performance';adaptiveRenderer.reset();}if(frameChoice==='auto')frameTarget=30;applyGraphics();probeRefresh();setTimeout(()=>{if(mode==='photo'&&tiles===startupTiles&&!sceneMoving)schedulePOIs();},1500);}};removeReady=startupTiles.initialTilesLoaded.addEventListener(()=>setTimeout(finish,350));setTimeout(finish,8000);}catch(e){photoWarming=false;mode='map';if(!map)mapInit();if(viewer)viewer.useDefaultRenderLoop=false;$('cesium').hidden=true;$('map').hidden=false;$('modalStatus').textContent='Photorealistic mode unavailable: '+e.message;chip('PHOTO 3D UNAVAILABLE');status('Photorealistic mode could not start. Standard map remains available.');if(!automatic){modal(true);$('modalStatus').textContent='Photorealistic mode unavailable. Check token permissions, allowed URLs and quota.';}}finally{photoBusy=false;$('startCesium').disabled=false}}
 function standard(){if(palmDiveRunning)stopPalmDive();if(skylineTourRunning)stopSkylineTour();if(photoBusy)return;++cameraNavigationEpoch;cancelRefinement();sceneStageEpoch++;sceneStageReady=false;clearTraffic();photoWarming=false;if(!map)mapInit();aerialEnabled=false;$('aerialMode').classList.remove('selected');if(map?.getLayer('usgs-aerial-layer'))map.setLayoutProperty('usgs-aerial-layer','visibility','visible');if(viewLighting!=='day'){viewLighting='day';applyNight();}if(viewer){viewer.camera.cancelFlight();viewer.useDefaultRenderLoop=false;}mode='map';$('map').hidden=false;$('cesium').hidden=true;$('standardMode').classList.remove('selected');$('photorealMode').classList.remove('selected');$('dataNotice').textContent='Mapped 3D footprints. Heights may be estimated.';chip(ready?'3D MAP READY':'STARTING MAP');map?.resize();jump(active);applyNight();schedulePOIs()}
 Object.assign(places,{"london":["London, UK",-0.1276,51.5072,16],"edinburgh":["Edinburgh, UK",-3.1883,55.9533,16],"manchester":["Manchester, UK",-2.2426,53.4808,16],"dublin":["Dublin, Ireland",-6.2603,53.3498,16],"towerbridge":["Tower Bridge, London",-0.0754,51.5055,16],"paris":["Paris, France",2.3522,48.8566,16],"eiffel":["Eiffel Tower, Paris",2.2945,48.8584,16],"lyon":["Lyon, France",4.8357,45.764,16],"amsterdam":["Amsterdam, Netherlands",4.9041,52.3676,16],"brussels":["Brussels, Belgium",4.3517,50.8503,16],"berlin":["Berlin, Germany",13.405,52.52,16],"munich":["Munich, Germany",11.582,48.1351,16],"hamburg":["Hamburg, Germany",9.9937,53.5511,16],"frankfurt":["Frankfurt, Germany",8.6821,50.1109,16],"zurich":["Zurich, Switzerland",8.5417,47.3769,16],"vienna":["Vienna, Austria",16.3738,48.2082,16],"rome":["Rome, Italy",12.4964,41.9028,16],"colosseum":["Colosseum, Rome",12.4922,41.8902,16],"milan":["Milan, Italy",9.19,45.4642,16],"venice":["Venice, Italy",12.3155,45.4408,16],"florence":["Florence, Italy",11.2558,43.7696,16],"barcelona":["Barcelona, Spain",2.1734,41.3851,16],"madrid":["Madrid, Spain",-3.7038,40.4168,16],"lisbon":["Lisbon, Portugal",-9.1393,38.7223,16],"athens":["Athens, Greece",23.7275,37.9838,16],"copenhagen":["Copenhagen, Denmark",12.5683,55.6761,16],"stockholm":["Stockholm, Sweden",18.0686,59.3293,16],"oslo":["Oslo, Norway",10.7522,59.9139,16],"helsinki":["Helsinki, Finland",24.9384,60.1699,16],"prague":["Prague, Czechia",14.4378,50.0755,16],"warsaw":["Warsaw, Poland",21.0122,52.2297,16],"budapest":["Budapest, Hungary",19.0402,47.4979,16],"tallinn":["Tallinn, Estonia",24.7536,59.437,16],"riga":["Riga, Latvia",24.1052,56.9496,16],"vilnius":["Vilnius, Lithuania",25.2797,54.6872,16],"bucharest":["Bucharest, Romania",26.1025,44.4268,16]});
@@ -953,6 +1074,13 @@ $('liveSkyToggle').onclick=()=>{
  $('liveSkyToggle').setAttribute('aria-checked',String(liveSkyEnabled));
  if(!liveSkyEnabled){$('weatherHud').hidden=true;clearLiveSkyVisuals();if(viewer){viewer.scene.globe.enableLighting=false;viewer.scene.fog.density=.00008;}}
  else{liveSkyKey='';const p=viewCenter();if(p)scheduleLiveSky(p.lon,p.lat);}
+};
+$('livingCityToggle').onclick=()=>{
+ livingCityEnabled=!livingCityEnabled;
+ $('livingCityToggle').classList.toggle('on',livingCityEnabled);
+ $('livingCityToggle').setAttribute('aria-checked',String(livingCityEnabled));
+ if(!livingCityEnabled){livingCityAbort?.abort();clearLivingCity();livingCityKey='';}
+ else scheduleLivingCity();
 };
 buildStarCatalog();syncLighting();
 $('openPanel').onclick=()=>showPanel(!$('panel').classList.contains('open'));$('closePanel').onclick=()=>{showPanel(false);$('openPanel').focus({preventScroll:true})};$('perspective').onclick=()=>{tilted=!tilted;toggle('perspective',tilted);if(mode==='map')map?.easeTo({pitch:tilted?62:0,bearing:tilted?-28:0});else if(viewer){viewer.camera.cancelFlight();viewer.camera.setView({orientation:{heading:viewer.camera.heading,pitch:tilted?-.8:-Math.PI/2,roll:0}})}};
