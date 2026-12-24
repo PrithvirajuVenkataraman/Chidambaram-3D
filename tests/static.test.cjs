@@ -27,3 +27,19 @@ test('two-finger diagonal drag pans and only centre-start vertical drag tilts',(
   assert.equal(helpers.classifyTwoFingerGesture(10,40,false),'pan');
   assert.equal(helpers.classifyTwoFingerGesture(4,8,true),null);
 });
+test('helicopter binocular zoom and official music embed are wired',()=>{
+  const start=js.indexOf('function binocularRange');
+  const end=js.indexOf('\nlet skylineTourFrame',start);
+  assert.ok(start>=0&&end>start,'binocular helpers should be present');
+  const helpers=vm.runInNewContext(js.slice(start,end)+';({binocularRange,nextBinocularMagnification})');
+  assert.equal(helpers.binocularRange(1),7200);
+  assert.equal(helpers.binocularRange(2),3600);
+  assert.equal(helpers.binocularRange(99),1800);
+  assert.ok(helpers.nextBinocularMagnification(1,Math.log(2))>1.99);
+  assert.equal(helpers.nextBinocularMagnification(4,1),4);
+  assert.equal(helpers.nextBinocularMagnification(1,-1),1);
+  for(const id of ['skylineHud','skylineMusicPlayer','binocularButton','stopSkylineTour','binocularOverlay','binocularLabel'])assert.ok(html.includes('id="'+id+'"'),id);
+  assert.ok(js.includes("SKYLINE_SONG_ID='a-bCVe5PR8E'"));
+  assert.ok(js.includes('youtube-nocookie.com/embed/'));
+  assert.ok(!js.includes('.mp3'));
+});

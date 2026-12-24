@@ -711,7 +711,7 @@ if($('streetLabels'))$('streetLabels').onclick=()=>{streetEnabled=!streetEnabled
 $('landmarkLabels').onclick=()=>{labelsEnabled=!labelsEnabled;toggle('landmarkLabels',labelsEnabled);if(!labelsEnabled){++poiGeneration;poiAbort?.abort()}updateLabels();if(labelsEnabled)schedulePOIs()};
 document.querySelectorAll('[data-lighting]').forEach(b=>b.onclick=()=>{viewLighting=b.dataset.lighting;applyNight()});buildStarCatalog();syncLighting();
 $('openPanel').onclick=()=>showPanel(!$('panel').classList.contains('open'));$('closePanel').onclick=()=>{showPanel(false);$('openPanel').focus({preventScroll:true})};$('perspective').onclick=()=>{tilted=!tilted;toggle('perspective',tilted);if(mode==='map')map?.easeTo({pitch:tilted?62:0,bearing:tilted?-28:0});else if(viewer){viewer.camera.cancelFlight();viewer.camera.setView({orientation:{heading:viewer.camera.heading,pitch:tilted?-.8:-Math.PI/2,roll:0}})}};
-$('photorealMode').onclick=()=>{if(mode!=='photo'){if(configuredToken)photo(configuredToken);else modal(true)}};$('standardMode').onclick=()=>{setAerial(false);standard()};$('aerialMode').onclick=()=>{if(photoBusy)return;standard();setAerial(true)};$('modalClose').onclick=()=>modal(false);$('modalBackdrop').onclick=e=>{if(e.target===$('modalBackdrop'))modal(false)};document.addEventListener('keydown',e=>{if(e.key==='Escape'){if(!$('modalBackdrop').hidden)modal(false);else if($('panel').classList.contains('open')){showPanel(false);$('openPanel').focus({preventScroll:true})}}});$('startCesium').onclick=()=>photo();$('zoomIn').onclick=()=>mode==='photo'?viewer?.camera.zoomIn(250):map?.zoomIn();$('zoomOut').onclick=()=>mode==='photo'?viewer?.camera.zoomOut(250):map?.zoomOut();$('reset').onclick=()=>mode==='photo'?jump(active):map?.easeTo({bearing:0});let recognition=null,voiceGeneration=0,voiceSearchAbort=null;
+$('photorealMode').onclick=()=>{if(mode!=='photo'){if(configuredToken)photo(configuredToken);else modal(true)}};$('standardMode').onclick=()=>{setAerial(false);standard()};$('aerialMode').onclick=()=>{if(photoBusy)return;standard();setAerial(true)};$('modalClose').onclick=()=>modal(false);$('modalBackdrop').onclick=e=>{if(e.target===$('modalBackdrop'))modal(false)};document.addEventListener('keydown',e=>{if(e.key==='Escape'){if(!$('modalBackdrop').hidden)modal(false);else if($('panel').classList.contains('open')){showPanel(false);$('openPanel').focus({preventScroll:true})}}});$('startCesium').onclick=()=>photo();$('zoomIn').onclick=()=>skylineTourRunning?setBinocularMagnification(nextBinocularMagnification(skylineTargetMagnification,.3)):mode==='photo'?viewer?.camera.zoomIn(250):map?.zoomIn();$('zoomOut').onclick=()=>skylineTourRunning?setBinocularMagnification(nextBinocularMagnification(skylineTargetMagnification,-.3)):mode==='photo'?viewer?.camera.zoomOut(250):map?.zoomOut();$('reset').onclick=()=>mode==='photo'?jump(active):map?.easeTo({bearing:0});let recognition=null,voiceGeneration=0,voiceSearchAbort=null;
 
 function streetNorm(s){return s.normalize('NFKD').replace(/\p{M}/gu,'').toLowerCase().replace(/\bp\s*c\s*h\b/g,'pacific coast highway').replace(/\b(?:avenue|ave|street|st|boulevard|blvd|road|rd|highway|hwy|drive|dr|lane|ln|freeway|fwy)\b/g,'').replace(/[^\p{L}\p{N}]/gu,'');}
 function similarity(a,b){if(!a||!b)return 0;let row=Array.from({length:b.length+1},(_,i)=>i);for(let i=1;i<=a.length;i++){let n=[i];for(let j=1;j<=b.length;j++)n[j]=Math.min(row[j]+1,n[j-1]+1,row[j-1]+(a[i-1]===b[j-1]?0:1));row=n;}return 1-row[b.length]/Math.max(a.length,b.length);}
@@ -933,13 +933,108 @@ void main(){
  document.addEventListener('visibilitychange',()=>{if(document.hidden)clear();else schedule()});
 }
 
-let skylineTourFrame=0,skylineTourRunning=false,skylineAudio=null;
-function stopSkylineTour(){skylineTourRunning=false;cancelAnimationFrame(skylineTourFrame);if(skylineAudio){skylineAudio.close().catch(()=>{});skylineAudio=null;}const b=$('skylineTour');if(b){b.textContent='NYC helicopter tour';b.setAttribute('aria-pressed','false');}if(viewer&&mode==='photo')viewer.camera.lookAtTransform(Cesium.Matrix4.IDENTITY);}
-function skylineRotor(){try{const A=window.AudioContext||window.webkitAudioContext;if(!A)return;const a=new A();skylineAudio=a;a.resume().catch(()=>{});const buffer=a.createBuffer(1,a.sampleRate*2,a.sampleRate),samples=buffer.getChannelData(0);let low=0;for(let i=0;i<samples.length;i++){low=.96*low+.04*(Math.random()*2-1);samples[i]=low;}const noise=a.createBufferSource();noise.buffer=buffer;noise.loop=true;const filter=a.createBiquadFilter();filter.type='lowpass';filter.frequency.value=240;const gain=a.createGain();gain.gain.value=.13;const pulse=a.createOscillator();pulse.frequency.value=13;const depth=a.createGain();depth.gain.value=.07;pulse.connect(depth).connect(gain.gain);noise.connect(filter).connect(gain).connect(a.destination);noise.start();pulse.start();}catch(_){}}
-function startSkylineTour(){if(palmDiveRunning)stopPalmDive();if(skylineTourRunning){stopSkylineTour();return;}if(mode!=='photo'||!viewer||photoBusy){status('Enable photorealistic 3D before starting the NYC helicopter tour.');return;}++cameraNavigationEpoch;++starFlightEpoch;active='manhattan';const v=viewer,C=Cesium;v.camera.cancelFlight();skylineTourRunning=true;const b=$('skylineTour');b.textContent='Stop helicopter tour';b.setAttribute('aria-pressed','true');showPanel(false);skylineRotor();const target=C.Cartesian3.fromDegrees(-73.9855,40.7505,180);let start=0;const frame=now=>{if(!skylineTourRunning||mode!=='photo'||viewer!==v||v.isDestroyed()){stopSkylineTour();return;}if(!start)start=now;const angle=(now-start)/120000*Math.PI*2;v.camera.lookAt(target,new C.HeadingPitchRange(angle,-.32,7200));v.scene.requestRender();skylineTourFrame=requestAnimationFrame(frame);};v.camera.flyToBoundingSphere(new C.BoundingSphere(target,100),{offset:new C.HeadingPitchRange(0,-.32,7200),duration:3,complete:()=>{if(skylineTourRunning)skylineTourFrame=requestAnimationFrame(frame);},cancel:()=>{if(skylineTourRunning)stopSkylineTour();}});status('NYC helicopter tour · Manhattan skyline');}
+function binocularRange(magnification){return 7200/Math.max(1,Math.min(4,magnification));}
+function nextBinocularMagnification(current,delta){return Math.max(1,Math.min(4,current*Math.exp(delta)));}
+const SKYLINE_SONG_ID='a-bCVe5PR8E';
+let skylineTourFrame=0,skylineTourRunning=false,skylineAudio=null,skylineRotorGain=null;
+let skylineMagnification=1,skylineTargetMagnification=1,skylineLookHeading=0,skylineLookPitch=0;
+let skylineTargetLookHeading=0,skylineTargetLookPitch=0;const skylinePointers=new Map();let skylinePinchDistance=0;
+function updateBinocularOverlay(){
+ const overlay=$('binocularOverlay'),active=skylineTourRunning&&skylineTargetMagnification>1.08;
+ overlay.hidden=!active;if(!active)return;
+ const w=window.innerWidth,h=window.innerHeight,r=Math.min(w,h)*.36,cy=h*.48,offset=r*.54;
+ const left=w/2-offset,right=w/2+offset;
+ const circle=(cx)=>`M ${cx-r} ${cy} a ${r} ${r} 0 1 0 ${r*2} 0 a ${r} ${r} 0 1 0 ${-r*2} 0`;
+ $('binocularMask').setAttribute('d',`M0 0H${w}V${h}H0Z ${circle(left)} ${circle(right)}`);
+ for(const [id,cx] of [['binocularLensLeft',left],['binocularLensRight',right]]){const lens=$(id);lens.setAttribute('cx',cx);lens.setAttribute('cy',cy);lens.setAttribute('r',r);}
+ $('binocularReticle').setAttribute('d',`M${w/2-18} ${cy}H${w/2-6}M${w/2+6} ${cy}H${w/2+18}M${w/2} ${cy-18}V${cy-6}M${w/2} ${cy+6}V${cy+18}`);
+ $('binocularLabel').textContent=`${skylineTargetMagnification.toFixed(1)}× · Manhattan`;
+ const b=$('binocularButton');b.setAttribute('aria-pressed',String(active));b.textContent=active?'Lower binoculars':'Binoculars';
+}
+function setBinocularMagnification(value){skylineTargetMagnification=Math.max(1,Math.min(4,value));updateBinocularOverlay();}
+function loadSkylineMusic(){
+ $('skylineMusicPlayer').innerHTML=`<iframe title="Alicia Keys — Empire State of Mind (Part II) Broken Down (Official Video)" src="https://www.youtube-nocookie.com/embed/${SKYLINE_SONG_ID}?autoplay=1&playsinline=1&rel=0&loop=1&playlist=${SKYLINE_SONG_ID}" allow="autoplay; encrypted-media; picture-in-picture" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe>`;
+}
+function stopSkylineTour(){
+ skylineTourRunning=false;cancelAnimationFrame(skylineTourFrame);
+ if(skylineAudio){skylineAudio.close().catch(()=>{});skylineAudio=null;skylineRotorGain=null;}
+ skylineMagnification=skylineTargetMagnification=1;skylineLookHeading=skylineLookPitch=skylineTargetLookHeading=skylineTargetLookPitch=0;
+ skylinePointers.clear();skylinePinchDistance=0;
+ $('skylineMusicPlayer').innerHTML='';$('skylineHud').hidden=true;$('binocularOverlay').hidden=true;
+ document.body.classList.remove('skyline-touring');
+ const b=$('skylineTour');if(b){b.textContent='NYC helicopter tour';b.setAttribute('aria-pressed','false');}
+ const binocular=$('binocularButton');binocular.setAttribute('aria-pressed','false');binocular.textContent='Binoculars';
+ if(viewer&&mode==='photo')viewer.camera.lookAtTransform(Cesium.Matrix4.IDENTITY);
+}
+function skylineRotor(){try{const A=window.AudioContext||window.webkitAudioContext;if(!A)return;const a=new A();skylineAudio=a;a.resume().catch(()=>{});const buffer=a.createBuffer(1,a.sampleRate*2,a.sampleRate),samples=buffer.getChannelData(0);let low=0;for(let i=0;i<samples.length;i++){low=.96*low+.04*(Math.random()*2-1);samples[i]=low;}const noise=a.createBufferSource();noise.buffer=buffer;noise.loop=true;const filter=a.createBiquadFilter();filter.type='lowpass';filter.frequency.value=240;const gain=a.createGain();gain.gain.value=.045;skylineRotorGain=gain;const pulse=a.createOscillator();pulse.frequency.value=13;const depth=a.createGain();depth.gain.value=.025;pulse.connect(depth).connect(gain.gain);noise.connect(filter).connect(gain).connect(a.destination);noise.start();pulse.start();}catch(_){}}
+function startSkylineTour(){
+ if(palmDiveRunning)stopPalmDive();
+ if(skylineTourRunning){stopSkylineTour();return;}
+ if(mode!=='photo'||!viewer||photoBusy){status('Enable photorealistic 3D before starting the NYC helicopter tour.');return;}
+ ++cameraNavigationEpoch;++starFlightEpoch;active='manhattan';
+ const v=viewer,C=Cesium;v.camera.cancelFlight();skylineTourRunning=true;
+ skylineMagnification=skylineTargetMagnification=1;skylineLookHeading=skylineLookPitch=skylineTargetLookHeading=skylineTargetLookPitch=0;
+ const b=$('skylineTour');b.textContent='Stop helicopter tour';b.setAttribute('aria-pressed','true');
+ showPanel(false);document.body.classList.add('skyline-touring');$('skylineHud').hidden=false;loadSkylineMusic();skylineRotor();updateBinocularOverlay();
+ const target=C.Cartesian3.fromDegrees(-73.9855,40.7505,180);let start=0;
+ const frame=now=>{
+   if(!skylineTourRunning||mode!=='photo'||viewer!==v||v.isDestroyed()){stopSkylineTour();return;}
+   if(!start)start=now;
+   skylineMagnification+=(skylineTargetMagnification-skylineMagnification)*.08;
+   skylineLookHeading+=(skylineTargetLookHeading-skylineLookHeading)*.08;
+   skylineLookPitch+=(skylineTargetLookPitch-skylineLookPitch)*.08;
+   const angle=(now-start)/120000*Math.PI*2;
+   const sway=Math.max(0,skylineMagnification-1);
+   const heading=angle+skylineLookHeading+Math.sin(now/900)*.003*sway;
+   const pitch=Math.max(-.65,Math.min(-.08,-.32+skylineLookPitch+Math.cos(now/1100)*.002*sway));
+   v.camera.lookAt(target,new C.HeadingPitchRange(heading,pitch,binocularRange(skylineMagnification)));
+   if(skylineTargetMagnification>1.08)$('binocularSvg').style.transform=`translate(${Math.sin(now/900)*3*sway}px,${Math.cos(now/1100)*2*sway}px)`;
+   v.scene.requestRender();skylineTourFrame=requestAnimationFrame(frame);
+ };
+ v.camera.flyToBoundingSphere(new C.BoundingSphere(target,100),{offset:new C.HeadingPitchRange(0,-.32,7200),duration:3,complete:()=>{if(skylineTourRunning)skylineTourFrame=requestAnimationFrame(frame);},cancel:()=>{if(skylineTourRunning)stopSkylineTour();}});
+ status('NYC helicopter tour · Pinch or scroll for binoculars · Drag to look around');
+}
 $('skylineTour').onclick=startSkylineTour;
-document.addEventListener('keydown',e=>{if(e.key==='Escape'&&skylineTourRunning)stopSkylineTour();});
-$('cesium').addEventListener('pointerdown',()=>{if(skylineTourRunning){stopSkylineTour();viewer?.camera.cancelFlight();}},{capture:true});
+$('stopSkylineTour').onclick=stopSkylineTour;
+$('binocularButton').onclick=()=>setBinocularMagnification(skylineTargetMagnification>1.08?1:2.6);
+document.addEventListener('keydown',e=>{
+ if(!skylineTourRunning)return;
+ if(e.key==='Escape')stopSkylineTour();
+ else if(e.key.toLowerCase()==='b')setBinocularMagnification(skylineTargetMagnification>1.08?1:2.6);
+ else if(e.key==='+'||e.key==='=')setBinocularMagnification(nextBinocularMagnification(skylineTargetMagnification,.3));
+ else if(e.key==='-')setBinocularMagnification(nextBinocularMagnification(skylineTargetMagnification,-.3));
+});
+window.addEventListener('resize',updateBinocularOverlay);
+$('cesium').addEventListener('wheel',e=>{
+ if(!skylineTourRunning)return;
+ e.preventDefault();e.stopPropagation();
+ setBinocularMagnification(nextBinocularMagnification(skylineTargetMagnification,-e.deltaY*.0015));
+},{capture:true,passive:false});
+$('cesium').addEventListener('pointerdown',e=>{
+ if(!skylineTourRunning)return;
+ e.preventDefault();e.stopPropagation();viewer?.camera.cancelFlight();
+ skylinePointers.set(e.pointerId,{x:e.clientX,y:e.clientY});
+ if(skylinePointers.size===2){const [a,b]=[...skylinePointers.values()];skylinePinchDistance=Math.hypot(b.x-a.x,b.y-a.y);}
+ try{$('cesium').setPointerCapture(e.pointerId);}catch(_){}
+},{capture:true});
+$('cesium').addEventListener('pointermove',e=>{
+ if(!skylineTourRunning||!skylinePointers.has(e.pointerId))return;
+ e.preventDefault();e.stopPropagation();
+ const previous=skylinePointers.get(e.pointerId);
+ skylinePointers.set(e.pointerId,{x:e.clientX,y:e.clientY});
+ if(skylinePointers.size===2){
+   const [a,b]=[...skylinePointers.values()],distance=Math.hypot(b.x-a.x,b.y-a.y);
+   if(skylinePinchDistance>0)setBinocularMagnification(nextBinocularMagnification(skylineTargetMagnification,Math.log(distance/skylinePinchDistance)));
+   skylinePinchDistance=distance;
+ }else if(skylinePointers.size===1){
+   skylineTargetLookHeading=Math.max(-.35,Math.min(.35,skylineTargetLookHeading-(e.clientX-previous.x)*.0008));
+   skylineTargetLookPitch=Math.max(-.18,Math.min(.18,skylineTargetLookPitch-(e.clientY-previous.y)*.0005));
+ }
+},{capture:true});
+for(const event of ['pointerup','pointercancel','lostpointercapture'])$('cesium').addEventListener(event,e=>{
+ if(!skylinePointers.has(e.pointerId))return;
+ skylinePointers.delete(e.pointerId);skylinePinchDistance=0;
+},{capture:true});
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&skylineTourRunning)stopSkylineTour();});
 let palmDiveFrame=0,palmDiveRunning=false,palmDiveAudio=null;
 function stopPalmDive(){palmDiveRunning=false;cancelAnimationFrame(palmDiveFrame);if(palmDiveAudio){palmDiveAudio.close().catch(()=>{});palmDiveAudio=null;}const b=$('palmDive');if(b){b.textContent='Palm Jumeirah skydiving';b.setAttribute('aria-pressed','false');}}

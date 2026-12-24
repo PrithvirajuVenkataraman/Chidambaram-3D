@@ -117,3 +117,31 @@ body.panel-open #atlasShell.compact .destination-dock,body.panel-open #atlasShel
 .route-shield{display:block;pointer-events:none;color:white;font:700 12px system-ui;padding:3px 7px;border:1px solid #fff;border-radius:5px;white-space:nowrap;box-shadow:0 1px 4px #0008}
 
 .park-experience{width:100%;min-height:48px;margin:0 0 12px;padding:10px 12px;border:1px solid #739cb8;border-radius:10px;background:linear-gradient(120deg,#162e4b,#252447);color:#e4edff;text-align:left;font-weight:650}.park-experience small{display:block;font-size:11px;font-weight:400;margin-top:4px;color:#b6cbe6}.lighting-modes{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+
+/* NYC helicopter ride: official music embed plus binocular zoom. */
+#binocularOverlay{position:absolute;inset:0;z-index:15;pointer-events:none;overflow:hidden}
+#binocularSvg{position:absolute;inset:0;width:100%;height:100%;display:block}
+#binocularMask{fill:rgba(0,0,0,.9)}
+#binocularLensLeft,#binocularLensRight{fill:none;stroke:rgba(190,235,240,.55);stroke-width:2;filter:drop-shadow(0 0 18px rgba(0,0,0,.75))}
+#binocularReticle{fill:none;stroke:rgba(220,250,252,.5);stroke-width:1.4;stroke-linecap:round}
+#binocularLabel{position:absolute;left:50%;bottom:calc(24px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);padding:7px 12px;border:1px solid rgba(190,235,240,.45);border-radius:999px;background:rgba(5,18,24,.72);color:#e8fbff;font-size:12px;font-weight:700;letter-spacing:.04em;white-space:nowrap}
+#skylineHud{position:absolute;inset:auto 12px calc(12px + env(safe-area-inset-bottom,0px)) 12px;z-index:25;display:flex;align-items:flex-end;justify-content:space-between;gap:12px;pointer-events:none}
+.skyline-music{pointer-events:auto;display:grid;gap:7px;width:min(240px,52vw);padding:8px;border:1px solid rgba(141,208,216,.5);border-radius:16px;background:rgba(10,31,42,.88);box-shadow:0 14px 36px rgba(0,0,0,.38);backdrop-filter:blur(10px)}
+#skylineMusicPlayer{aspect-ratio:16/9;overflow:hidden;border-radius:10px;background:#000}
+#skylineMusicPlayer iframe{display:block;width:100%;height:100%;border:0}
+.skyline-song b,.skyline-song small{display:block}
+.skyline-song b{font-size:12px;line-height:1.25;color:#f2fcff}
+.skyline-song small{margin-top:3px;font-size:10px;line-height:1.35;color:#a9c9d1}
+.skyline-actions{pointer-events:auto;display:flex;gap:8px;align-items:center}
+.skyline-actions button{min-height:48px;padding:0 16px;border:1px solid rgba(141,208,216,.65);border-radius:999px;background:rgba(13,42,56,.92);color:#eefcff;font-weight:750;box-shadow:0 10px 26px rgba(0,0,0,.32);touch-action:manipulation}
+.skyline-actions button[aria-pressed="true"]{background:#8bd1d8;color:#0c2934}
+body.skyline-touring .destination-dock,body.skyline-touring .location-pill{visibility:hidden;pointer-events:none}
+@media(max-width:640px){
+ #skylineHud{left:8px;right:8px;bottom:calc(8px + env(safe-area-inset-bottom,0px));gap:8px}
+ .skyline-music{width:min(178px,52vw);padding:6px;border-radius:13px}
+ .skyline-song b{font-size:11px}.skyline-song small{font-size:9px}
+ .skyline-actions{flex-direction:column;align-items:stretch}
+ .skyline-actions button{min-height:46px;padding:0 13px;font-size:13px}
+ #binocularLabel{bottom:calc(158px + env(safe-area-inset-bottom,0px))}
+}
+@media(prefers-reduced-motion:reduce){#binocularOverlay{transition:none}}

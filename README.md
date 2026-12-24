@@ -14,6 +14,7 @@ Explore the world in an interactive 3D map, from city skylines and famous landma
 - Progressive tile refinement and rendering diagnostics for frame rate, tile loading and tile memory.
 - Independent landmark, freeway and street label controls. Street names are off by default to reduce processing.
 - Day, simulated 3D night and stargazing modes.
+- NYC helicopter tour with an official Alicia Keys music-video embed and pinch/scroll binocular zoom over Manhattan.
 
 ## Technology and data
 
