@@ -1388,8 +1388,8 @@ function wireShorelineFoam(v){
    for(const way of (data.elements||[]).slice(0,40)){
     const pts=(way.geometry||[]).filter(g=>Number.isFinite(g.lon)&&Number.isFinite(g.lat));
     if(pts.length<2)continue;
-    const positions=C.Cartesian3.fromDegreesArrayHeights(pts.flatMap(g=>[g.lon,g.lat,2]));
-    [[20,.16,0],[12,.28,1.4],[6,.5,2.8]].forEach(([width,base,phase])=>{
+    const positions=C.Cartesian3.fromDegreesArrayHeights(pts.flatMap(g=>[g.lon,g.lat,6]));
+    [[24,.35,0],[14,.55,1.4],[7,.85,2.8]].forEach(([width,base,phase])=>{
      entities.push(v.entities.add({polyline:{positions,width,clampToGround:false,
       material:new C.ColorMaterialProperty(new C.CallbackProperty(()=>C.Color.WHITE.withAlpha(base*(0.45+0.55*Math.abs(Math.sin(performance.now()/1400+phase)))),false)),
       distanceDisplayCondition:new C.DistanceDisplayCondition(0,14000)}}));
