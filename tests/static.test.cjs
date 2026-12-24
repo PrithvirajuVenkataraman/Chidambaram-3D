@@ -54,7 +54,7 @@ test('helicopter binocular zoom and official music embed are wired',()=>{
   assert.equal(helpers.nextBinocularMagnification(1,-1),1);
   for(const id of ['skylineHud','skylineMusicPlayer','binocularButton','stopSkylineTour','binocularOverlay','binocularLabel'])assert.ok(html.includes('id="'+id+'"'),id);
   assert.ok(js.includes("SKYLINE_SONG_ID='a-bCVe5PR8E'"));
-  assert.ok(js.includes('youtube-nocookie.com/embed/'));
+  assert.ok(js.includes('YT.Player'));
   assert.ok(html.includes('id="binocularCutout"'));
   assert.ok(html.includes('id="skylinePlaySong"'));
   assert.ok(js.includes('tourDetailBoost'));
@@ -140,4 +140,4 @@ test('configured Cesium env token is used without manual entry',()=>{
   assert.ok(js.includes('No Cesium ion token was returned'));
 });
 
-test('helicopter song video is hidden',()=>{const css=require('fs').readFileSync('style.css','utf8');assert.ok(css.includes('#skylineMusicPlayer{position:absolute;width:1px;height:1px'));assert.ok(!css.includes('drop-shadow(0 0 18px'));});
+test('helicopter song video is hidden',()=>{const css=require('fs').readFileSync('style.css','utf8');assert.ok(css.includes('#skylineMusicPlayer{position:absolute;width:1px;height:1px'));assert.ok(js.includes('playSkylineSong'));assert.ok(js.includes('unMute'));assert.ok(js.includes('youtube.com/iframe_api'));assert.ok(!css.includes('drop-shadow(0 0 18px'));});

@@ -1547,15 +1547,41 @@ function updateBinocularOverlay(){
  const b=$('binocularButton');b.setAttribute('aria-pressed',String(active));b.textContent=active?'Lower binoculars':'Binoculars';
 }
 function setBinocularMagnification(value){skylineTargetMagnification=Math.max(1,Math.min(4,value));tourDetailBoost=Math.min(1.8,skylineTargetMagnification);applyTileDetail();updateBinocularOverlay();}
+let skylinePlayer=null,skylinePlayerReady=false,skylineSongWanted=false;
 function loadSkylineMusic(){
- $('skylineMusicPlayer').innerHTML=`<iframe title="Alicia Keys — Empire State of Mind (Part II) Broken Down (Official Video)" src="https://www.youtube-nocookie.com/embed/${SKYLINE_SONG_ID}?autoplay=1&mute=0&playsinline=1&rel=0&loop=1&playlist=${SKYLINE_SONG_ID}" allow="autoplay; encrypted-media; picture-in-picture" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe>`;
- const play=$('skylinePlaySong');if(play){play.hidden=false;play.textContent='▶ Play song';}
+ skylinePlayerReady=false;
+ $('skylineMusicPlayer').innerHTML='<div id="skylineYoutube"></div>';
+ const create=()=>{
+   if(!skylineTourRunning||!window.YT?.Player)return;
+   skylinePlayer=new YT.Player('skylineYoutube',{
+     videoId:SKYLINE_SONG_ID,
+     playerVars:{autoplay:1,mute:1,playsinline:1,rel:0,loop:1,playlist:SKYLINE_SONG_ID},
+     events:{
+       onReady:e=>{skylinePlayerReady=true;e.target.mute();e.target.playVideo();if(skylineSongWanted){e.target.unMute();e.target.setVolume(100);e.target.playVideo();}},
+       onStateChange:e=>{if(e.data===YT.PlayerState.PLAYING&&skylineSongWanted){const play=$('skylinePlaySong');play.textContent='♪ Playing';setTimeout(()=>{if(skylineTourRunning)play.hidden=true;},1200);}}
+     }
+   });
+ };
+ if(window.YT?.Player)create();
+ else{
+   const previous=window.onYouTubeIframeAPIReady;
+   window.onYouTubeIframeAPIReady=()=>{previous?.();create();};
+   if(!document.querySelector('script[src="https://www.youtube.com/iframe_api"]')){
+     const script=document.createElement('script');script.src='https://www.youtube.com/iframe_api';document.head.append(script);
+   }
+ }
+}
+function playSkylineSong(){
+ skylineSongWanted=true;
+ const play=$('skylinePlaySong');play.textContent='Song starting…';
+ if(skylinePlayerReady&&skylinePlayer){skylinePlayer.unMute();skylinePlayer.setVolume(100);skylinePlayer.playVideo();}
+ else loadSkylineMusic();
 }
 function stopSkylineTour(){
  skylineTourRunning=false;cancelAnimationFrame(skylineTourFrame);
  if(skylineAudio){skylineAudio.close().catch(()=>{});skylineAudio=null;skylineRotorGain=null;}
  skylineMagnification=skylineTargetMagnification=1;tourDetailBoost=1;applyTileDetail();skylineLookHeading=skylineLookPitch=skylineTargetLookHeading=skylineTargetLookPitch=0;
- skylinePointers.clear();skylinePinchDistance=0;
+ skylinePointers.clear();skylinePinchDistance=0;skylineSongWanted=false;skylinePlayerReady=false;try{skylinePlayer?.destroy();}catch(_){}skylinePlayer=null;
  $('skylineMusicPlayer').innerHTML='';$('skylineHud').hidden=true;$('binocularOverlay').hidden=true;
  document.body.classList.remove('skyline-touring');
  const b=$('skylineTour');if(b){b.textContent='NYC helicopter tour';b.setAttribute('aria-pressed','false');}
@@ -1572,7 +1598,7 @@ function startSkylineTour(){
  const v=viewer,C=Cesium;v.camera.cancelFlight();skylineTourRunning=true;
  skylineMagnification=skylineTargetMagnification=1;tourDetailBoost=1.4;applyTileDetail();skylineLookHeading=skylineLookPitch=skylineTargetLookHeading=skylineTargetLookPitch=0;
  const b=$('skylineTour');b.textContent='Stop helicopter tour';b.setAttribute('aria-pressed','true');
- showPanel(false);document.body.classList.add('skyline-touring');$('skylineHud').hidden=false;$('skylineMusicPlayer').innerHTML='';const play=$('skylinePlaySong');play.hidden=false;play.textContent='▶ Play song';skylineRotor();updateBinocularOverlay();
+ showPanel(false);document.body.classList.add('skyline-touring');$('skylineHud').hidden=false;skylineSongWanted=false;const play=$('skylinePlaySong');play.hidden=false;play.textContent='▶ Play song';loadSkylineMusic();skylineRotor();updateBinocularOverlay();
  const target=C.Cartesian3.fromDegrees(-73.9855,40.7505,180);let start=0;
  const frame=now=>{
    if(!skylineTourRunning||mode!=='photo'||viewer!==v||v.isDestroyed()){stopSkylineTour();return;}
@@ -1595,7 +1621,7 @@ $('skylineTour').onclick=startSkylineTour;
 $('tramView').onclick=viewTramway;
 $('stopSkylineTour').onclick=stopSkylineTour;
 $('binocularButton').onclick=()=>setBinocularMagnification(skylineTargetMagnification>1.08?1:2.6);
-$('skylinePlaySong').onclick=()=>{loadSkylineMusic();const play=$('skylinePlaySong');play.textContent='Song starting…';setTimeout(()=>{if(skylineTourRunning)play.hidden=true;},2500);};
+$('skylinePlaySong').onclick=playSkylineSong;
 document.addEventListener('keydown',e=>{
  if(!skylineTourRunning)return;
  if(e.key==='Escape')stopSkylineTour();
