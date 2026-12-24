@@ -1192,7 +1192,7 @@ async function installFreshLandmarks(v,tileset){
  });
 }
 let tileRecoveryAttempts=0,lastPhotoToken='',lastPhotoError='';
-async function photo(provided,{automatic=false,recovery=false}={}){if(photoBusy)return;const token=typeof provided==='string'?provided:($('ionToken').value.trim()||configuredToken||lastPhotoToken);if(!token){$('modalStatus').textContent='Enter a scoped Cesium ion token.';return}lastPhotoToken=token;if(!recovery)tileRecoveryAttempts=0;photoBusy=true;photoWarming=true;clearTimeout(roadTimer);clearTimeout(poiTimer);roadAbort?.abort();poiAbort?.abort();$('startCesium').disabled=true;$('modalStatus').textContent='Connecting to photo-textured 3D tiles…';chip('CONNECTING PHOTO 3D');try{await loadCesium();Cesium.Ion.defaultAccessToken=token;if(!viewer){$('cesium').hidden=false;viewer=new Cesium.Viewer('cesium',{globe:new Cesium.Globe(Cesium.Ellipsoid.WGS84),baseLayer:false,animation:false,timeline:false,geocoder:false,homeButton:false,navigationHelpButton:false,sceneModePicker:false,baseLayerPicker:false,fullscreenButton:false,infoBox:false,selectionIndicator:false,requestRenderMode:true,maximumRenderTimeChange:Infinity,scene3DOnly:true,shadows:false});viewer.scene.globe.show=true;viewer.useDefaultRenderLoop=false;viewer.scene.requestRenderMode=false;configureCamera(viewer);wirePhotoLabels(viewer);wireTraffic(viewer);wireLiveSky(viewer);wireLivingCity(viewer);installTramway(viewer);/* Coastal waves disabled: renderer error/black canvas on device. */startQualityMonitor(viewer);applyGraphics();}
+async function photo(provided,{automatic=false,recovery=false}={}){if(photoBusy)return;const token=typeof provided==='string'?provided:($('ionToken').value.trim()||configuredToken||lastPhotoToken);if(!token){$('modalStatus').textContent='Enter a scoped Cesium ion token.';return}lastPhotoToken=token;if(!recovery)tileRecoveryAttempts=0;photoBusy=true;photoWarming=true;clearTimeout(roadTimer);clearTimeout(poiTimer);roadAbort?.abort();poiAbort?.abort();$('startCesium').disabled=true;$('modalStatus').textContent='Connecting to photo-textured 3D tiles…';chip('CONNECTING PHOTO 3D');try{await loadCesium();Cesium.Ion.defaultAccessToken=token;if(!viewer){$('cesium').hidden=false;viewer=new Cesium.Viewer('cesium',{globe:new Cesium.Globe(Cesium.Ellipsoid.WGS84),baseLayer:false,animation:false,timeline:false,geocoder:false,homeButton:false,navigationHelpButton:false,sceneModePicker:false,baseLayerPicker:false,fullscreenButton:false,infoBox:false,selectionIndicator:false,requestRenderMode:true,maximumRenderTimeChange:Infinity,scene3DOnly:true,shadows:false});viewer.scene.globe.show=true;viewer.useDefaultRenderLoop=false;viewer.scene.requestRenderMode=false;configureCamera(viewer);wirePhotoLabels(viewer);wireTraffic(viewer);wireLiveSky(viewer);wireLivingCity(viewer);installTramway(viewer);wireShorelineFoam(viewer);startQualityMonitor(viewer);applyGraphics();}
 if(tiles){viewer.scene.primitives.remove(tiles);tiles=null}tiles=await Cesium.createGooglePhotorealistic3DTileset({maximumScreenSpaceError:Math.max(24,currentGraphics().sse),cacheBytes:currentGraphics().cache*1048576,maximumCacheOverflowBytes:currentGraphics().overflow*1048576});viewer.scene.primitives.add(tiles);installFreshLandmarks(viewer,tiles);if(map){for(const marker of poiMarkers)marker.remove();poiMarkers=[];map.remove();map=null;ready=false;}applyGraphics();applyTileDetail();$('map').hidden=true;$('cesium').hidden=false;mode='photo';$('dataNotice').textContent='';chip('PHOTO 3D ACTIVE');status('Streaming photorealistic tiles.');$('ionToken').value='';modal(false);viewer.useDefaultRenderLoop=true;viewer.resize();if(automatic&&!recovery&&!starKeys.has(active)&&!regions[active]){const p=places[active];viewer.camera.viewBoundingSphere(new Cesium.BoundingSphere(Cesium.Cartesian3.fromDegrees(p[1],p[2]),200),new Cesium.HeadingPitchRange(-.45,-.8,Math.max(650,1200*Math.pow(2,16-p[3]))));}else jump(active);applyNight();const startupTiles=tiles;let finished=false;let removeReady;const finish=()=>{if(finished)return;finished=true;removeReady?.();if(tiles!==startupTiles)return;photoWarming=false;if(mode==='photo'){if(qualityChoice==='auto'){effectiveQuality='performance';adaptiveRenderer.reset();}if(frameChoice==='auto')frameTarget=30;applyGraphics();probeRefresh();setTimeout(()=>{if(mode==='photo'&&tiles===startupTiles&&!sceneMoving)schedulePOIs();},1500);}};removeReady=startupTiles.initialTilesLoaded.addEventListener(()=>setTimeout(finish,350));setTimeout(finish,8000);}catch(e){lastPhotoError=e.message||String(e);photoWarming=false;mode='photo';$('map').hidden=true;$('cesium').hidden=false;$('modalStatus').textContent='Photorealistic mode unavailable: '+e.message;chip('PHOTO 3D UNAVAILABLE');status('Photorealistic Cesium ion could not start. Retrying…');modal(true);$('modalStatus').textContent='Configured Cesium ion token was rejected: '+lastPhotoError+' Check token permissions, allowed URLs and quota, then retry.';$('startCesium').textContent='Retry with configured token';}finally{photoBusy=false;$('startCesium').disabled=false}}
 function standard(){if(mode==='photo')return;if(configuredToken||lastPhotoToken)photo(configuredToken||lastPhotoToken,{automatic:true});else modal(true);}
 Object.assign(places,{"london":["London, UK",-0.1276,51.5072,16],"edinburgh":["Edinburgh, UK",-3.1883,55.9533,16],"manchester":["Manchester, UK",-2.2426,53.4808,16],"dublin":["Dublin, Ireland",-6.2603,53.3498,16],"towerbridge":["Tower Bridge, London",-0.0754,51.5055,16],"paris":["Paris, France",2.3522,48.8566,16],"eiffel":["Eiffel Tower, Paris",2.2945,48.8584,16],"lyon":["Lyon, France",4.8357,45.764,16],"amsterdam":["Amsterdam, Netherlands",4.9041,52.3676,16],"brussels":["Brussels, Belgium",4.3517,50.8503,16],"berlin":["Berlin, Germany",13.405,52.52,16],"munich":["Munich, Germany",11.582,48.1351,16],"hamburg":["Hamburg, Germany",9.9937,53.5511,16],"frankfurt":["Frankfurt, Germany",8.6821,50.1109,16],"zurich":["Zurich, Switzerland",8.5417,47.3769,16],"vienna":["Vienna, Austria",16.3738,48.2082,16],"rome":["Rome, Italy",12.4964,41.9028,16],"colosseum":["Colosseum, Rome",12.4922,41.8902,16],"milan":["Milan, Italy",9.19,45.4642,16],"venice":["Venice, Italy",12.3155,45.4408,16],"florence":["Florence, Italy",11.2558,43.7696,16],"barcelona":["Barcelona, Spain",2.1734,41.3851,16],"madrid":["Madrid, Spain",-3.7038,40.4168,16],"lisbon":["Lisbon, Portugal",-9.1393,38.7223,16],"athens":["Athens, Greece",23.7275,37.9838,16],"copenhagen":["Copenhagen, Denmark",12.5683,55.6761,16],"stockholm":["Stockholm, Sweden",18.0686,59.3293,16],"oslo":["Oslo, Norway",10.7522,59.9139,16],"helsinki":["Helsinki, Finland",24.9384,60.1699,16],"prague":["Prague, Czechia",14.4378,50.0755,16],"warsaw":["Warsaw, Poland",21.0122,52.2297,16],"budapest":["Budapest, Hungary",19.0402,47.4979,16],"tallinn":["Tallinn, Estonia",24.7536,59.437,16],"riga":["Riga, Latvia",24.1052,56.9496,16],"vilnius":["Vilnius, Lithuania",25.2797,54.6872,16],"bucharest":["Bucharest, Romania",26.1025,44.4268,16]});
@@ -1364,7 +1364,46 @@ startupMicrophone();
 (async()=>{chip('CONNECTING PHOTO 3D');status('Connecting to photorealistic Cesium ion…');for(let attempt=0;attempt<3&&mode!=='photo';attempt++){const controller=new AbortController();const timeout=setTimeout(()=>controller.abort(),5000);try{const response=await fetch('/api/cesium-config',{cache:'no-store',signal:controller.signal});clearTimeout(timeout);if(response.ok){const data=await response.json();if(typeof data.token==='string'&&data.token.trim()){configuredToken=data.token.trim();await photo(configuredToken,{automatic:true});break;}}}catch(e){clearTimeout(timeout);}if(mode!=='photo')await new Promise(resolve=>setTimeout(resolve,1200));}if(mode!=='photo'&&!photoBusy){chip('PHOTO 3D UNAVAILABLE');status('Photorealistic Cesium ion could not start.');modal(true);$('modalStatus').textContent=configuredToken?('Configured Cesium ion token was rejected: '+lastPhotoError):'No Cesium ion token was returned by /api/cesium-config. Check CESIUM_ION_TOKEN in Vercel Production env and redeploy.';}})();
 
 
-/* Ocean-only overlay: OpenMapTiles water polygons, never a rectangular sea plane. */
+/* Shoreline foam: OSM coastline polylines, animated alpha. No custom shaders. */
+function wireShorelineFoam(v){
+ const C=Cesium;let entities=[],ctrl=null,cacheKey='',timer=null,epoch=0;
+ const clear=()=>{for(const e of entities)v.entities.remove(e);entities=[];};
+ const enabled=()=>mode==='photo'&&viewLighting==='day'&&!document.hidden&&v.camera.positionCartographic.height<12000;
+ async function refresh(){
+  if(!enabled()){clear();cacheKey='';return;}
+  const c=viewCenter();if(!c||!Number.isFinite(c.lon))return;
+  const h=v.camera.positionCartographic.height,radius=Math.round(Math.max(2000,Math.min(8000,h*1.2)));
+  const key=Math.round(c.lon*50)+':'+Math.round(c.lat*50)+':'+radius;
+  if(key===cacheKey)return;cacheKey=key;const my=++epoch;
+  ctrl?.abort();ctrl=new AbortController();
+  const q='[out:json][timeout:20];way(around:'+radius+','+c.lat+','+c.lon+')[natural=coastline];out geom;';
+  try{
+   let r=null;
+   for(const ep of ['https://overpass-api.de/api/interpreter','https://overpass.kumi.systems/api/interpreter']){
+    try{r=await fetch(ep,{method:'POST',body:new URLSearchParams({data:q}),signal:ctrl.signal});if(r.ok)break;}catch(e){if(e.name==='AbortError')throw e;}
+   }
+   if(!r||!r.ok)throw Error('coastline unavailable');
+   const data=await r.json();if(my!==epoch||!enabled())return;
+   clear();
+   for(const way of (data.elements||[]).slice(0,40)){
+    const pts=(way.geometry||[]).filter(g=>Number.isFinite(g.lon)&&Number.isFinite(g.lat));
+    if(pts.length<2)continue;
+    const positions=C.Cartesian3.fromDegreesArrayHeights(pts.flatMap(g=>[g.lon,g.lat,2]));
+    [[20,.16,0],[12,.28,1.4],[6,.5,2.8]].forEach(([width,base,phase])=>{
+     entities.push(v.entities.add({polyline:{positions,width,clampToGround:false,
+      material:new C.ColorMaterialProperty(new C.CallbackProperty(()=>C.Color.WHITE.withAlpha(base*(0.45+0.55*Math.abs(Math.sin(performance.now()/1400+phase)))),false)),
+      distanceDisplayCondition:new C.DistanceDisplayCondition(0,14000)}}));
+    });
+   }
+  }catch(e){if(e.name!=='AbortError')cacheKey='';}
+ }
+ const schedule=()=>{clearTimeout(timer);timer=setTimeout(refresh,400);};
+ v.camera.moveEnd.addEventListener(schedule);
+ document.addEventListener('visibilitychange',()=>{if(document.hidden)clear();else schedule();});
+ schedule();
+}
+
+/* Ocean-only overlay (disabled, kept for reference): OpenMapTiles water polygons, never a rectangular sea plane. */
 function wireCoastalWaves(v){
  const C=Cesium, cache=new Map(), shown=new Map();let timer,controller,epoch=0,metaPromise,material,lastKey='';
  const clear=()=>{++epoch;controller?.abort();clearTimeout(timer);lastKey='';for(const group of shown.values())for(const p of group)v.scene.primitives.remove(p);shown.clear();};
