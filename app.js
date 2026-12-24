@@ -521,16 +521,32 @@ function startsNearCentre(x,y,width,height){
  return x>=width*.3&&x<=width*.7&&y>=height*.3&&y<=height*.7;
 }
 function classifyTwoFingerGesture(totalX,totalY,centreStart){
- if(Math.hypot(totalX,totalY)<18)return null;
+ if(Math.hypot(totalX,totalY)<12)return null;
  return centreStart&&Math.abs(totalY)>=Math.abs(totalX)*2?'tilt':'pan';
+}
+function touchPanVector(dx,dy,heading,meters){
+ return {
+   east:(-dx*Math.cos(heading)+dy*Math.sin(heading))*meters,
+   north:(dx*Math.sin(heading)+dy*Math.cos(heading))*meters
+ };
+}
+function twoFingerComponents({dx,dy,zoom,angle,centreStart,totalX,totalY}){
+ const tilt=classifyTwoFingerGesture(totalX,totalY,centreStart)==='tilt';
+ return {
+   panX:dx,
+   panY:tilt?0:dy,
+   tilt:tilt?-dy*.004:0,
+   zoom,
+   turn:Math.abs(angle)>.0015?-angle:0
+ };
 }
 function configureCamera(v){
  const c=v.scene.screenSpaceCameraController,E=Cesium.CameraEventType,K=Cesium.KeyboardEventModifier;
  c.enableInputs=true;c.enableTranslate=true;c.enableRotate=true;c.enableZoom=true;c.enableTilt=true;c.enableLook=true;
  c.rotateEventTypes=E.LEFT_DRAG;
- // Native touch pinch remains enabled; browser wheel gestures are handled separately.
- c.zoomEventTypes=[E.PINCH];
- c.tiltEventTypes=[E.RIGHT_DRAG,E.MIDDLE_DRAG,E.PINCH,{eventType:E.LEFT_DRAG,modifier:K.CTRL}];
+ // Touch pinch/tilt are handled below so Cesium cannot apply them twice.
+ c.zoomEventTypes=[];
+ c.tiltEventTypes=[E.RIGHT_DRAG,E.MIDDLE_DRAG,{eventType:E.LEFT_DRAG,modifier:K.CTRL}];
  c.lookEventTypes=[{eventType:E.LEFT_DRAG,modifier:K.SHIFT}];
  c.inertiaSpin=.65;c.inertiaTranslate=.65;c.inertiaZoom=.65;
  c.minimumZoomDistance=5;c.maximumZoomDistance=20000000;
@@ -538,23 +554,65 @@ function configureCamera(v){
  canvas.style.touchAction='none';
  canvas.addEventListener('contextmenu',e=>e.preventDefault());
  // Touch gestures are handled separately from desktop mouse controls.
- const fingers=new Map();let touchFrame=0,panX=0,panY=0,zoomDelta=0,tiltDelta=0,turnDelta=0,previous=null,twoFinger=null;
+ const fingers=new Map();let touchFrame=0,panX=0,panY=0,zoomDelta=0,tiltDelta=0,turnDelta=0,previous=null,twoFinger=null,touchMidpoint=null;
  const measure=()=>{const [a,b]=[...fingers.values()];return b?{x:(a.x+b.x)/2,y:(a.y+b.y)/2,d:Math.max(8,Math.hypot(b.x-a.x,b.y-a.y)),angle:Math.atan2(b.y-a.y,b.x-a.x)}:a?{x:a.x,y:a.y}:null;};
+ function pickTouchAnchor(midpoint){
+   const rect=canvas.getBoundingClientRect();
+   const screen=new Cesium.Cartesian2(
+     midpoint?midpoint.x-rect.left:rect.width/2,
+     midpoint?midpoint.y-rect.top:rect.height/2
+   );
+   try{
+     if(v.scene.pickPositionSupported){
+       const point=v.scene.pickPosition(screen);
+       if(point&&Cesium.Cartesian3.magnitude(point)>1000)return point;
+     }
+   }catch(_){}
+   try{
+     const ray=v.camera.getPickRay(screen);
+     const point=ray&&v.scene.globe.pick(ray,v.scene);
+     if(point)return point;
+   }catch(_){}
+   try{return v.camera.pickEllipsoid(screen,v.scene.globe.ellipsoid);}catch(_){return null;}
+ }
  function applyTouch(){
    touchFrame=0;const dx=panX,dy=panY,z=zoomDelta,t=tiltDelta,w=turnDelta;panX=panY=zoomDelta=tiltDelta=turnDelta=0;
-   if(mode!=='photo'||v.isDestroyed())return;
-   const cam=v.camera,alt=Math.max(5,cam.positionCartographic.height),range=Math.min(20000000,alt/Math.max(.15,Math.abs(Math.sin(cam.pitch))));
-   const meters=2*range*Math.tan((cam.frustum.fovy||Math.PI/3)/2)/Math.max(1,canvas.clientHeight);
-   if(dx||dy){
-     const heading=cam.heading,pitch=cam.pitch,roll=cam.roll;
-     const local=new Cesium.Cartesian3(-dx*meters*Math.cos(heading)+dy*meters*Math.sin(heading),dx*meters*Math.sin(heading)+dy*meters*Math.cos(heading),0);
-     const transform=Cesium.Transforms.eastNorthUpToFixedFrame(cam.positionWC);
-     const next=Cesium.Matrix4.multiplyByPoint(transform,local,new Cesium.Cartesian3());
-     const p=Cesium.Cartographic.fromCartesian(next);p.height=cam.positionCartographic.height;
-     cam.setView({destination:Cesium.Cartesian3.fromRadians(p.longitude,p.latitude,p.height),orientation:{heading,pitch,roll}});
+   if(mode!=='photo'||v.isDestroyed()||(!dx&&!dy&&!z&&!t&&!w))return;
+   const cam=v.camera;
+   const anchor=pickTouchAnchor(touchMidpoint);
+   if(!anchor)return;
+   const distance=Math.max(20,Math.min(20000000,Cesium.Cartesian3.distance(cam.positionWC,anchor)));
+   const meters=2*distance*Math.tan((cam.frustum.fovy||Math.PI/3)/2)/Math.max(1,canvas.clientHeight);
+   const enu=Cesium.Transforms.eastNorthUpToFixedFrame(anchor);
+   const inverse=Cesium.Matrix4.inverse(enu,new Cesium.Matrix4());
+   const local=Cesium.Matrix4.multiplyByPoint(inverse,cam.positionWC,new Cesium.Cartesian3());
+   const scale=Math.max(.45,Math.min(2.2,Math.exp(-Math.max(-.8,Math.min(.8,z)))));
+   local.x*=scale;local.y*=scale;local.z*=scale;
+   if(w){
+     const cos=Math.cos(w),sin=Math.sin(w),x=local.x,y=local.y;
+     local.x=x*cos+y*sin;
+     local.y=-x*sin+y*cos;
    }
-   if(z){const amount=range*(1-Math.exp(-Math.max(-.5,Math.min(.5,z))));if(amount>0)cam.zoomIn(Math.min(amount,Math.max(0,alt-5)/Math.max(.1,Math.abs(Math.sin(cam.pitch)))));else cam.zoomOut(Math.min(-amount,20000000));}
-   if(t||w){cam.setView({orientation:{heading:cam.heading+w,pitch:Math.max(-Math.PI/2,Math.min(-.02,cam.pitch+t)),roll:0}});}
+   const heading=cam.heading+w;
+   const pitch=Math.max(-Math.PI/2,Math.min(-.02,cam.pitch+t));
+   if(t){
+     const radialX=-Math.sin(cam.heading),radialY=-Math.cos(cam.heading);
+     const radial=local.x*radialX+local.y*radialY;
+     const side=local.x*radialY-local.y*radialX;
+     const angle=Math.atan2(local.z,radial)-t;
+     const radius=Math.hypot(radial,local.z);
+     const nextRadial=Math.cos(angle)*radius;
+     local.x=radialX*nextRadial+radialY*side;
+     local.y=radialY*nextRadial-radialX*side;
+     local.z=Math.sin(angle)*radius;
+   }
+   if(dx||dy){
+     const pan=touchPanVector(dx,dy,heading,meters);
+     local.x+=pan.east;
+     local.y+=pan.north;
+   }
+   const destination=Cesium.Matrix4.multiplyByPoint(enu,local,new Cesium.Cartesian3());
+   cam.setView({destination,orientation:{heading,pitch,roll:0}});
    v.scene.requestRender();
  }
  function flushTouch(){if(touchFrame){cancelAnimationFrame(touchFrame);applyTouch();}}
@@ -564,32 +622,51 @@ function configureCamera(v){
    if(e.pointerType!=='touch'){v.camera.cancelFlight();if(!fingers.size)c.enableInputs=true;return;}
    if(fingers.size>=2)return;
    flushTouch();v.camera.cancelFlight();c.enableInputs=false;fingers.set(e.pointerId,{x:e.clientX,y:e.clientY});previous=measure();
-   if(fingers.size===2){const rect=canvas.getBoundingClientRect();twoFinger={totalX:0,totalY:0,totalAngle:0,mode:null,centreStart:startsNearCentre(previous.x-rect.left,previous.y-rect.top,rect.width,rect.height)};}
+   if(fingers.size===2){const rect=canvas.getBoundingClientRect();twoFinger={totalX:0,totalY:0,decided:false,centreStart:startsNearCentre(previous.x-rect.left,previous.y-rect.top,rect.width,rect.height)};touchMidpoint=previous;}
    try{canvas.setPointerCapture(e.pointerId);}catch(_){}
  },{capture:true});
  canvas.addEventListener('pointermove',e=>{
    if(!fingers.has(e.pointerId))return;
-   fingers.set(e.pointerId,{x:e.clientX,y:e.clientY});const now=measure(),last=previous;previous=now;if(!last||!now)return;
-   if(fingers.size===1){panX+=now.x-last.x;panY+=now.y-last.y;}
-   else{
+   fingers.set(e.pointerId,{x:e.clientX,y:e.clientY});
+   const now=measure(),last=previous;previous=now;touchMidpoint=now;
+   if(!last||!now)return;
+   if(fingers.size===1){
+     panX+=now.x-last.x;panY+=now.y-last.y;
+   }else{
      const dx=now.x-last.x,dy=now.y-last.y;
      const angleDelta=Math.atan2(Math.sin(now.angle-last.angle),Math.cos(now.angle-last.angle));
-     zoomDelta+=Math.log(now.d/last.d);
-     if(!twoFinger)twoFinger={totalX:0,totalY:0,totalAngle:0,mode:null,centreStart:false};
-     twoFinger.totalX+=dx;twoFinger.totalY+=dy;twoFinger.totalAngle+=angleDelta;
-     if(!twoFinger.mode){
-       if(Math.abs(twoFinger.totalAngle)>=.15&&Math.hypot(twoFinger.totalX,twoFinger.totalY)<18)twoFinger.mode='rotate';
-       else twoFinger.mode=classifyTwoFingerGesture(twoFinger.totalX,twoFinger.totalY,twoFinger.centreStart);
-       if(twoFinger.mode==='pan'){panX+=twoFinger.totalX;panY+=twoFinger.totalY;}
-       else if(twoFinger.mode==='tilt')tiltDelta-=twoFinger.totalY*.004;
-       else if(twoFinger.mode==='rotate')turnDelta-=twoFinger.totalAngle;
-     }else if(twoFinger.mode==='pan'){panX+=dx;panY+=dy;}
-     else if(twoFinger.mode==='tilt')tiltDelta-=dy*.004;
-     else if(twoFinger.mode==='rotate')turnDelta-=angleDelta;
+     if(!twoFinger)twoFinger={totalX:0,totalY:0,decided:false,centreStart:false};
+     twoFinger.totalX+=dx;twoFinger.totalY+=dy;
+     let moveX=dx,moveY=dy;
+     if(!twoFinger.decided){
+       if(Math.hypot(twoFinger.totalX,twoFinger.totalY)<12){
+         // Hold only the tiny classification movement; zoom and twist still
+         // apply immediately, then the buffered pan/tilt is applied once.
+         zoomDelta+=Math.log(now.d/last.d);
+         if(Math.abs(angleDelta)>.0015)turnDelta-=angleDelta;
+         if(!touchFrame)touchFrame=requestAnimationFrame(applyTouch);
+         return;
+       }
+       twoFinger.decided=true;
+       moveX=twoFinger.totalX;moveY=twoFinger.totalY;
+     }
+     const components=twoFingerComponents({
+       dx:moveX,dy:moveY,
+       zoom:Math.log(now.d/last.d),
+       angle:angleDelta,
+       centreStart:twoFinger.centreStart,
+       totalX:twoFinger.totalX,
+       totalY:twoFinger.totalY
+     });
+     panX+=components.panX;
+     panY+=components.panY;
+     tiltDelta+=components.tilt;
+     zoomDelta+=components.zoom;
+     turnDelta+=components.turn;
    }
    if(!touchFrame)touchFrame=requestAnimationFrame(applyTouch);
  },{capture:true});
- function releaseTouch(e){if(!fingers.has(e.pointerId))return;flushTouch();fingers.delete(e.pointerId);previous=measure();if(fingers.size<2)twoFinger=null;if(!fingers.size)c.enableInputs=true;}
+ function releaseTouch(e){if(!fingers.has(e.pointerId))return;flushTouch();fingers.delete(e.pointerId);previous=measure();touchMidpoint=previous;if(fingers.size<2)twoFinger=null;if(!fingers.size)c.enableInputs=true;}
  for(const event of ['pointerup','pointercancel','lostpointercapture'])canvas.addEventListener(event,releaseTouch);
  window.addEventListener('blur',clearTouch);
  document.addEventListener('visibilitychange',()=>{if(document.hidden)clearTouch();});
@@ -629,7 +706,7 @@ function configureCamera(v){
    else enqueue(-dy,dx);
  },{passive:false,capture:true});
  // Safari desktop can deliver GestureEvents instead of ctrl-wheel.
- canvas.addEventListener('gesturestart',e=>{if(mode!=='photo'||fingers.size)return;e.preventDefault();safariGesture=true;lastSafariScale=1;v.camera.cancelFlight();},{passive:false});
+ canvas.addEventListener('gesturestart',e=>{if(mode!=='photo'||fingers.size||matchMedia('(pointer:coarse)').matches)return;e.preventDefault();safariGesture=true;lastSafariScale=1;v.camera.cancelFlight();},{passive:false});
  canvas.addEventListener('gesturechange',e=>{if(mode!=='photo'||!safariGesture)return;e.preventDefault();const scale=Number(e.scale);if(scale>0&&Number.isFinite(scale)){enqueue(Math.log(scale/lastSafariScale)*400);lastSafariScale=scale;}},{passive:false});
  canvas.addEventListener('gestureend',e=>{if(!safariGesture)return;e.preventDefault();safariGesture=false;lastSafariScale=1;},{passive:false});
  window.addEventListener('blur',()=>{safariGesture=false;lastSafariScale=1;});

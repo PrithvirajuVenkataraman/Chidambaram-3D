@@ -19,13 +19,23 @@ test('two-finger diagonal drag pans and only centre-start vertical drag tilts',(
   const start=js.indexOf('function startsNearCentre');
   const end=js.indexOf('\nfunction configureCamera',start);
   assert.ok(start>=0&&end>start,'touch gesture helpers should be present');
-  const helpers=vm.runInNewContext(js.slice(start,end)+';({startsNearCentre,classifyTwoFingerGesture})');
+  const helpers=vm.runInNewContext(js.slice(start,end)+';({startsNearCentre,classifyTwoFingerGesture,touchPanVector,twoFingerComponents})');
   assert.equal(helpers.startsNearCentre(500,400,1000,800),true);
   assert.equal(helpers.startsNearCentre(100,400,1000,800),false);
   assert.equal(helpers.classifyTwoFingerGesture(40,40,true),'pan');
   assert.equal(helpers.classifyTwoFingerGesture(10,40,true),'tilt');
   assert.equal(helpers.classifyTwoFingerGesture(10,40,false),'pan');
   assert.equal(helpers.classifyTwoFingerGesture(4,8,true),null);
+  assert.deepEqual({...helpers.touchPanVector(10,0,0,2)},{east:-20,north:0});
+  assert.deepEqual({...helpers.touchPanVector(0,10,0,2)},{east:0,north:20});
+  const combined=helpers.twoFingerComponents({dx:8,dy:30,zoom:.2,angle:.1,centreStart:true,totalX:8,totalY:30});
+  assert.equal(combined.panX,8);
+  assert.equal(combined.panY,0);
+  assert.ok(combined.tilt<0);
+  assert.equal(combined.zoom,.2);
+  assert.ok(combined.turn<0);
+  assert.ok(!js.includes("twoFinger.mode='rotate'"),'two-finger movement should not lock out pan, zoom or rotation');
+  assert.ok(js.includes('pickTouchAnchor'));
 });
 test('helicopter binocular zoom and official music embed are wired',()=>{
   const start=js.indexOf('function binocularRange');
