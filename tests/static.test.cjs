@@ -121,3 +121,10 @@ test('Roosevelt Island Tramway route and ambient cabins are modelled',()=>{
   assert.ok(js.includes('tramAmbientT'));
   assert.ok(js.includes('tourDetailBoost=2.2'));
 });
+test('photorealistic Cesium ion is the only visible mode',()=>{
+  assert.ok(html.includes('id="aerialMode" hidden'));
+  assert.ok(html.includes('class="selected" id="photorealMode"'));
+  assert.ok(!js.includes('Showing standard map'));
+  assert.ok(!js.includes('Standard map remains available'));
+  assert.ok(js.includes('Connecting to photorealistic Cesium ion'));
+});
