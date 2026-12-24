@@ -148,3 +148,11 @@ test('coastal waves enabled, distance-scaled, no cloud billboards',()=>{
   assert.ok(js.includes('material.uniforms.strength'));
   assert.ok(!js.includes('cloudBillboards'));
 });
+test('blue-hour night bundle',()=>{
+  assert.ok(js.includes('Blue-hour ambient'));
+  assert.ok(js.includes("vec3(.50,.58,.82)"));
+  assert.ok(js.includes('windowColor'));
+  assert.ok(js.includes('#0a1836'));
+  assert.ok(js.includes('fog.minimumBrightness=viewLighting'));
+  assert.ok(js.includes("pixelSize:7"));
+});

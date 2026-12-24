@@ -323,9 +323,9 @@ function startStargazing(key='starhiddenvalley'){
 function syncLighting(){document.querySelectorAll('[data-lighting]').forEach(b=>{const on=b.dataset.lighting===viewLighting;b.classList.toggle('selected',on);b.setAttribute('aria-pressed',String(on))})}
 function simulatedNightShader(){
  if(nightShader)return nightShader;
- // Daytime textures are baked. Preserve their geometry and texture detail;
- // add a cool ambient tone and a restrained procedural facade emission.
- // This is artistic illumination, not surveyed window or streetlight data.
+ // Blue-hour simulation: daytime textures are baked, so lift a cool
+ // ambient (never pitch black), keep texture detail, and add varied
+ // procedural window emission. Artistic, not surveyed lighting data.
  nightShader=new Cesium.CustomShader({
   lightingModel:Cesium.LightingModel.UNLIT,
   fragmentShaderText:`
@@ -349,11 +349,22 @@ function simulatedNightShader(){
     vec2 grid=vec2(across/3.2,height/3.5);
     vec2 cell=floor(grid), f=fract(grid);
     float windowMask=step(0.20,f.x)*(1.0-step(0.74,f.x))*step(0.27,f.y)*(1.0-step(0.66,f.y));
-    float lit=step(0.70,hashCell(cell));
+    float litHash=hashCell(cell);
+    float lit=step(0.56,litHash);
     float luminance=dot(original,vec3(.2126,.7152,.0722));
-    float wall=smoothstep(.12,.48,luminance);
-    vec3 ambient=original*vec3(.32,.40,.57)+vec3(.022,.032,.055);
-    vec3 glow=vec3(1.0,.72,.36)*windowMask*lit*facade*wall*.72;
+    float wall=smoothstep(.10,.45,luminance);
+    // Blue-hour ambient: brighter, detail-preserving, roofs darker than facades.
+    vec3 lifted=mix(original,sqrt(max(original,vec3(0.0))),0.35);
+    float roof=1.0-facade;
+    vec3 ambient=lifted*vec3(.50,.58,.82)*(1.0-0.28*roof)+vec3(.035,.052,.095);
+    // Warm residential vs cool office windows, varied intensity.
+    float cool=step(0.72,hashCell(cell+17.31));
+    vec3 windowColor=mix(vec3(1.0,.70,.34),vec3(.72,.86,1.0),cool);
+    float intensity=0.55+0.75*fract(litHash*7.13);
+    // Brighter, denser glow low on facades (street-level bounce).
+    float groundBounce=facade*smoothstep(.75,.15,luminance)*0.10;
+    vec3 glow=windowColor*windowMask*lit*facade*wall*intensity
+             +vec3(1.0,.62,.28)*groundBounce;
     material.diffuse=clamp(ambient+glow,0.0,1.0);
    }`
  });
@@ -369,9 +380,12 @@ async function applyNight(){clearRoads();++roadGeneration;roadAbort?.abort();roa
    if(dayCamera){v.camera.cancelFlight();v.camera.setView(dayCamera);dayCamera=null;}
    try{if(tiles)tiles.customShader=viewLighting==='stargaze'?parkNightShader():viewLighting==='night3d'?simulatedNightShader():undefined;}
    catch(e){viewLighting='day';syncLighting();if(tiles)tiles.customShader=undefined;status('Simulated 3D lighting unavailable on this device.');return;}
-   v.scene.backgroundColor=viewLighting==='night3d'?Cesium.Color.fromCssColorString('#060d20'):Cesium.Color.BLACK;
+   v.scene.backgroundColor=viewLighting==='night3d'?Cesium.Color.fromCssColorString('#0a1836'):Cesium.Color.BLACK;
+   v.scene.fog.minimumBrightness=viewLighting==='night3d'?0.20:0.08;
+   if(v.scene.skyAtmosphere)v.scene.skyAtmosphere.show=true;
+   if(v.scene.moon)v.scene.moon.show=true;
    chip(viewLighting==='night3d'?'3D NIGHT · SIMULATED':'PHOTO 3D ACTIVE');
-   status(viewLighting==='stargaze'?'Stargazing: astronomical star-map background with simulated moonlit terrain.':viewLighting==='night3d'?'3D night: original buildings with simulated facade illumination.':'Daytime photorealistic 3D tiles.');
+   status(viewLighting==='stargaze'?'Stargazing: astronomical star-map background with simulated moonlit terrain.':viewLighting==='night3d'?'Blue-hour night: original buildings with simulated window and street lighting.':'Daytime photorealistic 3D tiles.');
    $('dataNotice').textContent=viewLighting==='stargaze'?'Astronomical sky-map background with simulated terrain lighting. Not a live or date-calibrated sky observation.':viewLighting==='night3d'?'Original photo-textured buildings, with artistic nighttime shading and procedural facade lights. Not actual nighttime photography.':'';
    v.scene.requestRender();schedulePOIs();return;
  }
@@ -862,7 +876,7 @@ async function loadStreetlights(center){
      const geometry=way.geometry||[];
      for(let i=0;i<geometry.length&&count<260;i+=2){
        const p=geometry[i];
-       const point=livingPoints.add({position:Cesium.Cartesian3.fromDegrees(p.lon,p.lat,18),color:Cesium.Color.fromCssColorString('#ffd27a').withAlpha(.95),pixelSize:4});
+       const point=livingPoints.add({position:Cesium.Cartesian3.fromDegrees(p.lon,p.lat,18),color:Cesium.Color.fromCssColorString('#ffbe55').withAlpha(.98),pixelSize:7});
        streetlightPoints.push(point);count++;
      }
      if(count>=260)break;
@@ -898,7 +912,7 @@ function updateTrafficLights(){
  if(!livingCityEnabled||!livingPoints)return;
  const dark=viewLighting==='night3d'||(liveWeather&&liveWeather.is_day===0);
  while(trafficLightPoints.length<trafficCars.length*2){
-   trafficLightPoints.push(livingPoints.add({position:Cesium.Cartesian3.fromDegrees(0,0,-1000),color:Cesium.Color.WHITE,pixelSize:4}));
+   trafficLightPoints.push(livingPoints.add({position:Cesium.Cartesian3.fromDegrees(0,0,-1000),color:Cesium.Color.WHITE,pixelSize:6}));
  }
  trafficLightPoints.forEach((point,index)=>{
    const car=trafficCars[Math.floor(index/2)];
