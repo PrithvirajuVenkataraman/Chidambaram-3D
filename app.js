@@ -776,7 +776,7 @@ const WATER_ANCHORS=[
  [151.21,-33.86],[103.86,1.28],[55.14,25.09],[55.137,25.115],[-0.08,51.50],[114.17,22.29]
 ];
 function livingCityKinds(placeKey,lon,lat){
- const kinds=['planes','birds','streetlights'];
+ const kinds=['planes','streetlights'];
  if(WATER_ANCHORS.some(([x,y])=>Math.hypot((lon-x)*111320*Math.cos(lat*Math.PI/180),(lat-y)*110540)<9000))kinds.push('boats');
  if(['bellagio','strip','vegas','sphere'].includes(placeKey)||Math.hypot((lon+115.176)*111320,(lat-36.1127)*110540)<2500)kinds.push('fountains');
  return kinds;
@@ -835,7 +835,6 @@ function buildLivingCity(v,center){
  };
  if(kinds.includes('planes'))for(let i=0;i<5;i++)addActor('plane',center.lon,center.lat,1500+i*420,95,55+i*9,5200+i*900,i*1.37);
  if(kinds.includes('boats'))for(let i=0;i<7;i++)addActor('boat',center.lon+(i-3)*.006,center.lat+((i%3)-1)*.004,8,54,7+i,420+i*90,i*.83);
- if(kinds.includes('birds'))for(let i=0;i<18;i++)addActor('bird',center.lon,center.lat,180+(i%5)*28,34,22+(i%4)*4,260+(i%6)*55,i*.47);
  if(kinds.includes('fountains')){
    for(let i=0;i<240;i++){
      const point=livingPoints.add({position:Cesium.Cartesian3.fromDegrees(-115.176,36.1127,620),color:Cesium.Color.fromCssColorString('#bfefff').withAlpha(.88),pixelSize:3});
@@ -886,7 +885,7 @@ function wireLivingCity(v){
      actor.phase+=dt*actor.speed/Math.max(80,actor.radius);
      const lon=actor.centerLon+Math.cos(actor.phase)*actor.radius/(111320*Math.cos(actor.centerLat*Math.PI/180));
      const lat=actor.centerLat+Math.sin(actor.phase)*actor.radius/110540;
-     const bob=actor.kind==='bird'?Math.sin(now/180+actor.phase*8)*5:actor.kind==='boat'?Math.sin(now/900+actor.phase*5)*.7:0;
+     const bob=actor.kind==='boat'?Math.sin(now/900+actor.phase*5)*.7:0;
      actor.billboard.position=Cesium.Cartesian3.fromDegrees(lon,lat,actor.height+bob);
      actor.billboard.rotation=-(actor.phase+Math.PI/2);
    }
