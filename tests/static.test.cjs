@@ -136,5 +136,8 @@ test('configured Cesium env token is used without manual entry',()=>{
   assert.ok(api.includes('CESIUM_ION_ACCESS_TOKEN'));
   assert.ok(js.includes('Retry with configured token'));
   assert.ok(js.includes('let tourDetailBoost=1;'));
+  assert.ok(js.includes('Math.min(1.8,skylineTargetMagnification)'));
   assert.ok(js.includes('No Cesium ion token was returned'));
 });
+
+test('helicopter song video is hidden',()=>{const css=require('fs').readFileSync('style.css','utf8');assert.ok(css.includes('#skylineMusicPlayer{position:absolute;width:1px;height:1px'));assert.ok(!css.includes('drop-shadow(0 0 18px'));});

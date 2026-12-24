@@ -1546,7 +1546,7 @@ function updateBinocularOverlay(){
  $('binocularLabel').textContent=`${skylineTargetMagnification.toFixed(1)}× · Manhattan`;
  const b=$('binocularButton');b.setAttribute('aria-pressed',String(active));b.textContent=active?'Lower binoculars':'Binoculars';
 }
-function setBinocularMagnification(value){skylineTargetMagnification=Math.max(1,Math.min(4,value));tourDetailBoost=skylineTargetMagnification;applyTileDetail();updateBinocularOverlay();}
+function setBinocularMagnification(value){skylineTargetMagnification=Math.max(1,Math.min(4,value));tourDetailBoost=Math.min(1.8,skylineTargetMagnification);applyTileDetail();updateBinocularOverlay();}
 function loadSkylineMusic(){
  $('skylineMusicPlayer').innerHTML=`<iframe title="Alicia Keys — Empire State of Mind (Part II) Broken Down (Official Video)" src="https://www.youtube-nocookie.com/embed/${SKYLINE_SONG_ID}?autoplay=1&mute=0&playsinline=1&rel=0&loop=1&playlist=${SKYLINE_SONG_ID}" allow="autoplay; encrypted-media; picture-in-picture" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe>`;
  const play=$('skylinePlaySong');if(play){play.hidden=false;play.textContent='▶ Play song';}
@@ -1572,7 +1572,7 @@ function startSkylineTour(){
  const v=viewer,C=Cesium;v.camera.cancelFlight();skylineTourRunning=true;
  skylineMagnification=skylineTargetMagnification=1;tourDetailBoost=1.4;applyTileDetail();skylineLookHeading=skylineLookPitch=skylineTargetLookHeading=skylineTargetLookPitch=0;
  const b=$('skylineTour');b.textContent='Stop helicopter tour';b.setAttribute('aria-pressed','true');
- showPanel(false);document.body.classList.add('skyline-touring');$('skylineHud').hidden=false;loadSkylineMusic();skylineRotor();updateBinocularOverlay();
+ showPanel(false);document.body.classList.add('skyline-touring');$('skylineHud').hidden=false;$('skylineMusicPlayer').innerHTML='';const play=$('skylinePlaySong');play.hidden=false;play.textContent='▶ Play song';skylineRotor();updateBinocularOverlay();
  const target=C.Cartesian3.fromDegrees(-73.9855,40.7505,180);let start=0;
  const frame=now=>{
    if(!skylineTourRunning||mode!=='photo'||viewer!==v||v.isDestroyed()){stopSkylineTour();return;}
