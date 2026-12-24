@@ -103,7 +103,7 @@ test('living city chooses planes boats and fountains by place',()=>{
   assert.ok(helpers.fountainHeight(.5)>40);
   assert.equal(helpers.fountainHeight(0),0);
   assert.ok(html.includes('id="livingCityToggle"'));
-  assert.ok(js.includes('updateTrafficLights'));
+  assert.ok(!js.includes('wireTraffic(viewer)'));
 });
 test('Roosevelt Island Tramway route and ambient cabins are modelled',()=>{
   const start=js.indexOf('const TRAM_ROUTE');
