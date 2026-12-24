@@ -105,22 +105,19 @@ test('living city chooses planes boats and fountains by place',()=>{
   assert.ok(html.includes('id="livingCityToggle"'));
   assert.ok(js.includes('updateTrafficLights'));
 });
-test('Roosevelt Island Tramway route and tour stages are modelled',()=>{
+test('Roosevelt Island Tramway route and ambient cabins are modelled',()=>{
   const start=js.indexOf('const TRAM_ROUTE');
   const end=js.indexOf('\nlet tramViewer',start);
   assert.ok(start>=0&&end>start,'tramway helpers should be present');
-  const helpers=vm.runInNewContext(js.slice(start,end)+';({TRAM_ROUTE,tramPointAt,tramStage,tramDistanceMeters})');
+  const helpers=vm.runInNewContext(js.slice(start,end)+';({TRAM_ROUTE,tramPointAt,tramDistanceMeters})');
   assert.equal(helpers.TRAM_ROUTE.length,4);
   assert.ok(helpers.tramDistanceMeters()>880&&helpers.tramDistanceMeters()<1020);
   const startPoint=helpers.tramPointAt(0),mid=helpers.tramPointAt(.5),endPoint=helpers.tramPointAt(1);
   assert.ok(mid.height>startPoint.height&&mid.height>endPoint.height);
-  assert.match(helpers.tramStage(.1),/Manhattan/);
-  assert.match(helpers.tramStage(.55),/East River|Queensboro/);
-  assert.match(helpers.tramStage(.95),/Roosevelt Island/);
-  assert.ok(html.includes('id="tramTour"'));
-  assert.ok(html.includes('id="tramHud"'));
-  assert.ok(js.includes('returnToBrooklyn'));
-  assert.ok(js.includes('tramOffset(point,-150,150,90)'));
+  assert.ok(html.includes('id="tramView"'));
+  assert.ok(!html.includes('id="tramHud"'));
+  assert.ok(!js.includes('startTramTour'));
+  assert.ok(js.includes('viewTramway'));
+  assert.ok(js.includes('tramAmbientT'));
   assert.ok(js.includes('tourDetailBoost=2.2'));
-  assert.ok(js.includes('startTramTour'));
 });
