@@ -129,3 +129,11 @@ test('photorealistic Cesium ion is the only visible mode',()=>{
   assert.ok(!js.includes('Standard map remains available'));
   assert.ok(js.includes('Connecting to photorealistic Cesium ion'));
 });
+
+test('configured Cesium env token is used without manual entry',()=>{
+  const api=require('fs').readFileSync('api/cesium-config.js','utf8');
+  assert.ok(api.includes('CESIUM_ION_TOKEN'));
+  assert.ok(api.includes('CESIUM_ION_ACCESS_TOKEN'));
+  assert.ok(js.includes('Retry with configured token'));
+  assert.ok(js.includes('No Cesium ion token was returned'));
+});
