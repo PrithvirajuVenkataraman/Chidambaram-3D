@@ -135,5 +135,6 @@ test('configured Cesium env token is used without manual entry',()=>{
   assert.ok(api.includes('CESIUM_ION_TOKEN'));
   assert.ok(api.includes('CESIUM_ION_ACCESS_TOKEN'));
   assert.ok(js.includes('Retry with configured token'));
+  assert.ok(js.includes('let tourDetailBoost=1;'));
   assert.ok(js.includes('No Cesium ion token was returned'));
 });

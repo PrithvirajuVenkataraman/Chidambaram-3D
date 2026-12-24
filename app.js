@@ -267,6 +267,7 @@ function wireTraffic(v){
  });
 }
 
+let tourDetailBoost=1;
 let sceneStageEpoch=0,sceneStageReady=false,sceneRoadDrawing=false,sceneMoving=false,sceneStableSince=0,sceneFrameStart=0,sceneFrames=0,sceneFPS=0;
 function schedulePOIs(){
  if(photoWarming||photoBusy)return;
