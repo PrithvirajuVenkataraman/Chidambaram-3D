@@ -56,3 +56,19 @@ test('fresh landmark override rebuilds the Las Vegas Sphere',()=>{
   assert.ok(js.includes('ClippingPolygonCollection'));
   assert.ok(js.includes('drawSphereShow'));
 });
+test('live sky maps weather codes to fog and precipitation',()=>{
+  const start=js.indexOf('function weatherDescription');
+  const end=js.indexOf('\nlet liveSkyEnabled',start);
+  assert.ok(start>=0&&end>start,'weather helpers should be present');
+  const helpers=vm.runInNewContext(js.slice(start,end)+';({weatherDescription,fogDensityForWeather,precipitationKind})');
+  assert.equal(helpers.weatherDescription(0),'Clear');
+  assert.equal(helpers.weatherDescription(61),'Rain');
+  assert.equal(helpers.weatherDescription(71),'Snow');
+  assert.ok(helpers.fogDensityForWeather(45,90)>helpers.fogDensityForWeather(0,0));
+  assert.equal(helpers.precipitationKind(63),'rain');
+  assert.equal(helpers.precipitationKind(73),'snow');
+  assert.equal(helpers.precipitationKind(0),null);
+  assert.ok(js.includes('api.open-meteo.com/v1/forecast'));
+  assert.ok(html.includes('id="weatherHud"'));
+  assert.ok(html.includes('id="liveSkyToggle"'));
+});

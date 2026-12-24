@@ -145,3 +145,8 @@ body.skyline-touring .destination-dock,body.skyline-touring .location-pill{visib
  #binocularLabel{bottom:calc(158px + env(safe-area-inset-bottom,0px))}
 }
 @media(prefers-reduced-motion:reduce){#binocularOverlay{transition:none}}
+
+#weatherHud{position:absolute;left:12px;top:calc(var(--header-height,76px) + 12px);z-index:22;max-width:min(320px,calc(100% - 84px));padding:9px 12px;border:1px solid rgba(141,208,216,.5);border-radius:13px;background:rgba(10,31,42,.86);color:#e8f6fb;font-size:11px;line-height:1.45;box-shadow:0 10px 26px rgba(0,0,0,.28);backdrop-filter:blur(9px);pointer-events:none}
+#weatherHud b{font-size:12px}
+body.skyline-touring #weatherHud{display:none}
+@media(max-width:640px){#weatherHud{left:8px;top:calc(var(--header-height,76px) + 8px);max-width:calc(100% - 76px);font-size:10px}}

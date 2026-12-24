@@ -16,6 +16,7 @@ Explore the world in an interactive 3D map, from city skylines and famous landma
 - Day, simulated 3D night and stargazing modes.
 - NYC helicopter tour with an official Alicia Keys music-video embed and pinch/scroll binocular zoom over Manhattan.
 - Fresh-landmark overrides for places newer than the photorealistic capture, starting with a procedurally rebuilt Las Vegas Sphere with animated LED shows and clipping of the outdated tile geometry underneath.
+- Live sky and weather from Open-Meteo: destination local time, sun/moon position, cloud cover, wind-drifted clouds, fog, rain and snow.
 
 ## Technology and data
 
