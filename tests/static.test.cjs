@@ -119,5 +119,8 @@ test('Roosevelt Island Tramway route and tour stages are modelled',()=>{
   assert.match(helpers.tramStage(.95),/Roosevelt Island/);
   assert.ok(html.includes('id="tramTour"'));
   assert.ok(html.includes('id="tramHud"'));
+  assert.ok(js.includes('returnToBrooklyn'));
+  assert.ok(js.includes('tramOffset(point,-150,150,90)'));
+  assert.ok(js.includes('tourDetailBoost=2.2'));
   assert.ok(js.includes('startTramTour'));
 });

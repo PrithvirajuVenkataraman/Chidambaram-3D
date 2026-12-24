@@ -1106,19 +1106,37 @@ function updateTramway(){
    }
  });
 }
-function stopTramTour(){
+function stopTramTour(options={}){
+ const wasRunning=tramTourRunning;
  tramTourRunning=false;cancelAnimationFrame(tramTourFrame);
  $('tramHud').hidden=true;document.body.classList.remove('tram-touring');
  const b=$('tramTour');if(b){b.textContent='Roosevelt Island Tramway tour';b.setAttribute('aria-pressed','false');}
+ if(options.returnToBrooklyn&&wasRunning&&mode==='photo'&&viewer&&!viewer.isDestroyed()){
+   active='brooklynbridge';scheduleLiveSky(-73.9969,40.7061);
+   tourDetailBoost=2.2;applyTileDetail();
+   status('Downtown New York · Brooklyn Bridge · refining buildings…');
+   viewer.camera.flyTo({
+     destination:Cesium.Cartesian3.fromDegrees(-74.0125,40.6985,680),
+     orientation:{heading:.72,pitch:-.42,roll:0},
+     duration:4.5,
+     complete:()=>{
+       status('Downtown New York · Brooklyn Bridge');
+       setTimeout(()=>{if(!tramTourRunning&&!skylineTourRunning){tourDetailBoost=1;applyTileDetail();}},9000);
+     },
+     cancel:()=>{tourDetailBoost=1;applyTileDetail();}
+   });
+ }else if(!skylineTourRunning){
+   tourDetailBoost=1;applyTileDetail();
+ }
 }
 function startTramTour(){
  if(skylineTourRunning)stopSkylineTour();
  if(palmDiveRunning)stopPalmDive();
- if(tramTourRunning){stopTramTour();return;}
+ if(tramTourRunning){stopTramTour({returnToBrooklyn:true});return;}
  if(mode!=='photo'||!viewer||photoBusy){status('Enable photorealistic 3D before starting the Roosevelt Island Tramway tour.');return;}
  ++cameraNavigationEpoch;++starFlightEpoch;active='manhattan';
  const v=viewer;installTramway(v);v.camera.cancelFlight();
- tramTourRunning=true;tramTourT=0;tramTourStart=0;
+ tramTourRunning=true;tramTourT=0;tramTourStart=0;tourDetailBoost=2.2;applyTileDetail();
  const b=$('tramTour');b.textContent='Stop tramway tour';b.setAttribute('aria-pressed','true');
  showPanel(false);document.body.classList.add('tram-touring');$('tramHud').hidden=false;
  const frame=now=>{
@@ -1128,11 +1146,11 @@ function startTramTour(){
    tramTourT=raw<.08?raw*raw/.08:raw>.92?1-(1-raw)*(1-raw)/.08:.08+(raw-.08)*.84/.84;
    tramTourT=Math.max(0,Math.min(1,tramTourT));
    const point=tramPointAt(tramTourT);
-   const cameraPoint=tramOffset(point,-42,58,24);
+   const cameraPoint=tramOffset(point,-150,150,90);
    const lookOffset=tramTourT<.35?.18:tramTourT<.72?0:-.12;
    v.camera.setView({
      destination:Cesium.Cartesian3.fromDegrees(cameraPoint.lon,cameraPoint.lat,cameraPoint.height),
-     orientation:{heading:point.heading+lookOffset,pitch:-.14,roll:0}
+     orientation:{heading:point.heading+lookOffset,pitch:-.28,roll:0}
    });
    $('tramStage').textContent=tramStage(tramTourT);
    $('tramProgress').style.width=(tramTourT*100)+'%';
@@ -1140,10 +1158,10 @@ function startTramTour(){
    if(raw<1)tramTourFrame=requestAnimationFrame(frame);
    else{status('Arrived at Roosevelt Island · Roosevelt Island Tramway tour complete');setTimeout(stopTramTour,2500);}
  };
- const start=tramPointAt(0),cameraPoint=tramOffset(start,-90,110,55);
+ const start=tramPointAt(0),cameraPoint=tramOffset(start,-220,220,140);
  v.camera.flyTo({
    destination:Cesium.Cartesian3.fromDegrees(cameraPoint.lon,cameraPoint.lat,cameraPoint.height),
-   orientation:{heading:start.heading,pitch:-.2,roll:0},duration:2.6,
+   orientation:{heading:start.heading,pitch:-.3,roll:0},duration:3.2,
    complete:()=>{if(tramTourRunning)tramTourFrame=requestAnimationFrame(frame);},
    cancel:()=>{if(tramTourRunning)stopTramTour();}
  });
@@ -1627,7 +1645,7 @@ function startSkylineTour(){
 }
 $('skylineTour').onclick=startSkylineTour;
 $('tramTour').onclick=startTramTour;
-$('stopTramTour').onclick=stopTramTour;
+$('stopTramTour').onclick=()=>stopTramTour({returnToBrooklyn:true});
 $('stopSkylineTour').onclick=stopSkylineTour;
 $('binocularButton').onclick=()=>setBinocularMagnification(skylineTargetMagnification>1.08?1:2.6);
 $('skylinePlaySong').onclick=()=>{loadSkylineMusic();const play=$('skylinePlaySong');play.textContent='Song starting…';setTimeout(()=>{if(skylineTourRunning)play.hidden=true;},2500);};
