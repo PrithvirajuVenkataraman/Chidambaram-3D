@@ -750,39 +750,13 @@ function precipitationKind(code){
  return null;
 }
 let liveSkyEnabled=true,liveSkyKey='',liveSkyFetchedAt=0,liveSkyAbort=null,liveWeather=null;
-let cloudCollection=null,cloudBillboards=[],precipitationCollection=null,precipitationPoints=[],liveSkyCenter=null,liveSkyLastFrame=0;
-function cloudSprite(){
- const canvas=document.createElement('canvas');canvas.width=256;canvas.height=128;
- const ctx=canvas.getContext('2d');
- for(const [x,y,r] of [[70,78,48],[118,62,62],[168,76,52],[205,86,36],[42,88,34]]){
-   const g=ctx.createRadialGradient(x,y,4,x,y,r);
-   g.addColorStop(0,'rgba(255,255,255,.82)');g.addColorStop(.65,'rgba(235,244,250,.38)');g.addColorStop(1,'rgba(235,244,250,0)');
-   ctx.fillStyle=g;ctx.beginPath();ctx.arc(x,y,r,0,Math.PI*2);ctx.fill();
- }
- return canvas;
-}
+let precipitationCollection=null,precipitationPoints=[],liveSkyCenter=null,liveSkyLastFrame=0;
 function clearLiveSkyVisuals(){
- if(cloudCollection)cloudCollection.removeAll();cloudBillboards=[];
  if(precipitationCollection)precipitationCollection.removeAll();precipitationPoints=[];
 }
 function buildLiveSkyVisuals(v,center,weather){
  clearLiveSkyVisuals();liveSkyCenter=center;
- if(!cloudCollection){cloudCollection=new Cesium.BillboardCollection({scene:v.scene});v.scene.primitives.add(cloudCollection);}
  if(!precipitationCollection){precipitationCollection=new Cesium.PointPrimitiveCollection();v.scene.primitives.add(precipitationCollection);}
- const cloudCount=Math.round(Math.max(0,Math.min(100,weather.cloud_cover||0))/5);
- const sprite=cloudSprite();
- for(let i=0;i<cloudCount;i++){
-   const angle=i*2.39996,radius=1200+(i%7)*950;
-   const lon=center.lon+Math.cos(angle)*radius/(111320*Math.cos(center.lat*Math.PI/180));
-   const lat=center.lat+Math.sin(angle)*radius/110540;
-   const billboard=cloudCollection.add({
-     position:Cesium.Cartesian3.fromDegrees(lon,lat,1900+(i%5)*260),image:sprite,
-     width:1500+(i%4)*420,height:520+(i%3)*150,
-     color:Cesium.Color.WHITE.withAlpha(.2+Math.min(.34,(weather.cloud_cover||0)/260)),
-     distanceDisplayCondition:new Cesium.DistanceDisplayCondition(0,45000)
-   });
-   cloudBillboards.push({billboard,lon,lat,height:1900+(i%5)*260});
- }
  const kind=precipitationKind(weather.weather_code);
  if(kind){
    for(let i=0;i<650;i++){
@@ -835,13 +809,6 @@ function wireLiveSky(v){
  v.scene.preRender.addEventListener(()=>{
    if(!liveSkyEnabled||mode!=='photo'||!liveWeather)return;
    const now=performance.now(),dt=Math.min(.05,(now-liveSkyLastFrame)/1000||0);liveSkyLastFrame=now;
-   const wind=(liveWeather.wind_speed_10m||0)/3.6,dir=(liveWeather.wind_direction_10m||0)*Math.PI/180;
-   for(const cloud of cloudBillboards){
-     cloud.lon+=Math.sin(dir)*wind*dt/(111320*Math.cos(cloud.lat*Math.PI/180));
-     cloud.lat+=Math.cos(dir)*wind*dt/110540;
-     if(liveSkyCenter&&Math.hypot((cloud.lon-liveSkyCenter.lon)*111320,(cloud.lat-liveSkyCenter.lat)*110540)>9000){cloud.lon=liveSkyCenter.lon-(cloud.lon-liveSkyCenter.lon)*.8;cloud.lat=liveSkyCenter.lat-(cloud.lat-liveSkyCenter.lat)*.8;}
-     cloud.billboard.position=Cesium.Cartesian3.fromDegrees(cloud.lon,cloud.lat,cloud.height);
-   }
    for(const drop of precipitationPoints){
      drop.height-=drop.speed*dt;if(drop.height<5)drop.height=650+Math.random()*120;
      drop.point.position=Cesium.Cartesian3.fromDegrees(drop.lon,drop.lat,drop.height);
