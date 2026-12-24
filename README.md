@@ -18,6 +18,7 @@ Explore the world in an interactive 3D map, from city skylines and famous landma
 - Fresh-landmark overrides for places newer than the photorealistic capture, starting with a procedurally rebuilt Las Vegas Sphere with animated LED shows and clipping of the outdated tile geometry underneath.
 - Live sky and weather from Open-Meteo: destination local time, sun/moon position, cloud cover, wind-drifted clouds, fog, rain and snow.
 - Living-city layer with OSM streetlights, traffic headlights/taillights, planes, harbour boats, bird flocks and Bellagio fountain particles.
+- Roosevelt Island Tramway reconstruction with twin cables, towers, stations, two moving red cabins, and an 82-second Manhattan-to-Roosevelt Island guided tour.
 
 ## Technology and data
 

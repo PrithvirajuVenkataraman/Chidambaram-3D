@@ -480,7 +480,7 @@ function showFallbackMap([name,lon,lat,zoom]){
 let cameraNavigationEpoch=0;
 function terrainTarget(lon,lat){let h=0;try{const p=Cesium.Cartographic.fromDegrees(lon,lat);const values=[viewer.scene.globe.getHeight(p),viewer.scene.sampleHeightSupported?viewer.scene.sampleHeight(p):undefined].filter(Number.isFinite);if(values.length)h=Math.max(...values);}catch(_){}return Cesium.Cartesian3.fromDegrees(lon,lat,h);}
 function terrainFlight(lon,lat,radius,offset,duration){const v=viewer,epoch=++cameraNavigationEpoch;v.camera.cancelFlight();const target=terrainTarget(lon,lat);v.camera.flyToBoundingSphere(new Cesium.BoundingSphere(target,radius),{offset,duration,complete:()=>{if(!v.scene.sampleHeightSupported)return;const position=Cesium.Cartesian3.clone(v.camera.positionWC);let timer;Promise.race([v.scene.sampleHeightMostDetailed([Cesium.Cartographic.fromDegrees(lon,lat)]),new Promise(resolve=>{timer=setTimeout(resolve,3000);})]).then(points=>{const h=points?.[0]?.height;if(epoch!==cameraNavigationEpoch||mode!=='photo'||viewer!==v||!Number.isFinite(h)||Cesium.Cartesian3.distance(position,v.camera.positionWC)>5)return;const refined=Cesium.Cartesian3.fromDegrees(lon,lat,h);if(Cesium.Cartesian3.distance(target,refined)>30)v.camera.flyToBoundingSphere(new Cesium.BoundingSphere(refined,radius),{offset,duration:.6});}).catch(()=>{}).finally(()=>clearTimeout(timer));}});}
-function jump(k){if(palmDiveRunning)stopPalmDive();if(skylineTourRunning)stopSkylineTour();++cameraNavigationEpoch;if(!places[k])return;++starFlightEpoch;active=k;const p=places[k];scheduleLiveSky(p[1],p[2]);document.querySelectorAll('.destination').forEach(b=>b.classList.toggle('active',b.dataset.place===k));if(starKeys.has(k)&&mode==='photo'&&viewer){startStargazing(k);return;}if(mode==='photo'&&viewer){viewer.camera.cancelFlight();if(nightEnabled&&nightLayer?.show){dayCamera=null;viewer.camera.flyTo({destination:Cesium.Cartesian3.fromDegrees(p[1],p[2],regions[k]?Math.max(60000,Math.abs(regions[k][2]-regions[k][0])*95000):35000),orientation:{heading:0,pitch:-Math.PI/2,roll:0},duration:1.2});}else if(regions[k])viewer.camera.flyTo({destination:Cesium.Rectangle.fromDegrees(...regions[k]),duration:1.5});else{terrainFlight(p[1],p[2],200,new Cesium.HeadingPitchRange(k==='goldengate'?-0.9:-.45,-.8,k==='goldengate'?3400:k==='hoover'?1800:Math.max(650,1200*Math.pow(2,16-p[3]))),1.2);}}else if(map){if(regions[k]){const b=regions[k];map.fitBounds([[b[0],b[1]],[b[2],b[3]]],{padding:45,pitch:0,bearing:0});}else map.flyTo({center:p.slice(1,3),zoom:p[3],pitch:tilted?62:0,bearing:tilted?-28:0});}else{showFallbackMap(p);}if(starKeys.has(k)||$('atlasShell').classList.contains('compact'))showPanel(false)}
+function jump(k){if(palmDiveRunning)stopPalmDive();if(skylineTourRunning)stopSkylineTour();if(tramTourRunning)stopTramTour();++cameraNavigationEpoch;if(!places[k])return;++starFlightEpoch;active=k;const p=places[k];scheduleLiveSky(p[1],p[2]);document.querySelectorAll('.destination').forEach(b=>b.classList.toggle('active',b.dataset.place===k));if(starKeys.has(k)&&mode==='photo'&&viewer){startStargazing(k);return;}if(mode==='photo'&&viewer){viewer.camera.cancelFlight();if(nightEnabled&&nightLayer?.show){dayCamera=null;viewer.camera.flyTo({destination:Cesium.Cartesian3.fromDegrees(p[1],p[2],regions[k]?Math.max(60000,Math.abs(regions[k][2]-regions[k][0])*95000):35000),orientation:{heading:0,pitch:-Math.PI/2,roll:0},duration:1.2});}else if(regions[k])viewer.camera.flyTo({destination:Cesium.Rectangle.fromDegrees(...regions[k]),duration:1.5});else{terrainFlight(p[1],p[2],200,new Cesium.HeadingPitchRange(k==='goldengate'?-0.9:-.45,-.8,k==='goldengate'?3400:k==='hoover'?1800:Math.max(650,1200*Math.pow(2,16-p[3]))),1.2);}}else if(map){if(regions[k]){const b=regions[k];map.fitBounds([[b[0],b[1]],[b[2],b[3]]],{padding:45,pitch:0,bearing:0});}else map.flyTo({center:p.slice(1,3),zoom:p[3],pitch:tilted?62:0,bearing:tilted?-28:0});}else{showFallbackMap(p);}if(starKeys.has(k)||$('atlasShell').classList.contains('compact'))showPanel(false)}
 function mapInit(){if(typeof window.maplibregl?.Map!=='function'){showFallbackMap(places[active]||places.downtown);return}
 try{map=new maplibregl.Map({container:'map',style:'https://tiles.openfreemap.org/styles/liberty',center:places.downtown.slice(1,3),zoom:16.2,pitch:62,bearing:-28,maxPitch:75,antialias:true});}catch(e){showFallbackMap(places[active]||places.downtown);return}
 map.on('error',e=>{console.warn(e.error||e);if(!ready&&mode==='map'&&!photoBusy)status('Map tiles delayed. Check the connection.')});
@@ -892,6 +892,186 @@ function wireLivingCity(v){
    }
  });
 }
+const TRAM_ROUTE=[
+ {name:'Manhattan station · East 60th St & Second Ave',lon:-73.96435,lat:40.76095,height:34},
+ {name:'York Avenue tower',lon:-73.95865,lat:40.75975,height:84},
+ {name:'Roosevelt Island tower',lon:-73.95505,lat:40.75805,height:68},
+ {name:'Roosevelt Island station',lon:-73.95410,lat:40.75740,height:20}
+];
+function tramSegmentLengths(){
+ const lengths=[];
+ for(let i=1;i<TRAM_ROUTE.length;i++){
+   const a=TRAM_ROUTE[i-1],b=TRAM_ROUTE[i];
+   lengths.push(Math.hypot((b.lon-a.lon)*111320*Math.cos(a.lat*Math.PI/180),(b.lat-a.lat)*110540));
+ }
+ return lengths;
+}
+function tramDistanceMeters(){return tramSegmentLengths().reduce((sum,n)=>sum+n,0);}
+function tramPointAt(t){
+ const lengths=tramSegmentLengths(),total=lengths.reduce((sum,n)=>sum+n,0);
+ let distance=Math.max(0,Math.min(1,t))*total;
+ for(let i=0;i<lengths.length;i++){
+   if(distance<=lengths[i]||i===lengths.length-1){
+     const a=TRAM_ROUTE[i],b=TRAM_ROUTE[i+1],local=lengths[i]?Math.max(0,Math.min(1,distance/lengths[i])):0;
+     const sag=(i===1?4.5:2)*Math.sin(local*Math.PI);
+     return {
+       lon:a.lon+(b.lon-a.lon)*local,
+       lat:a.lat+(b.lat-a.lat)*local,
+       height:a.height+(b.height-a.height)*local-sag,
+       heading:Math.atan2((b.lon-a.lon)*Math.cos(a.lat*Math.PI/180),b.lat-a.lat)
+     };
+   }
+   distance-=lengths[i];
+ }
+}
+function tramStage(t){
+ if(t<.18)return 'Leaving Manhattan · East 60th Street & Second Avenue';
+ if(t<.45)return 'Climbing beside the Queensboro Bridge';
+ if(t<.72)return 'Crossing the East River toward Roosevelt Island';
+ if(t<.92)return 'Descending to Roosevelt Island';
+ return 'Arriving at Roosevelt Island station';
+}
+let tramViewer=null,tramEntities=[],tramCabins=[],tramTourRunning=false,tramTourFrame=0,tramTourStart=0,tramTourT=0;
+function tramOffset(point,along,side,up){
+ const heading=point.heading;
+ return {
+   lon:point.lon+(Math.sin(heading)*along+Math.cos(heading)*side)/(111320*Math.cos(point.lat*Math.PI/180)),
+   lat:point.lat+(Math.cos(heading)*along-Math.sin(heading)*side)/110540,
+   height:point.height+up
+ };
+}
+function tramBox(v,dimensions,color,outline){
+ const entity=v.entities.add({
+   position:Cesium.Cartesian3.fromDegrees(TRAM_ROUTE[0].lon,TRAM_ROUTE[0].lat,TRAM_ROUTE[0].height),
+   box:{dimensions:new Cesium.Cartesian3(...dimensions),material:color,outline:!!outline,outlineColor:Cesium.Color.fromCssColorString('#5b1118')}
+ });
+ tramEntities.push(entity);return entity;
+}
+function installTramway(v){
+ if(tramViewer===v)return;tramViewer=v;
+ const cableMaterial=Cesium.Color.fromCssColorString('#20262b');
+ for(const side of [-4.2,4.2]){
+   const positions=[];
+   for(let i=0;i<=80;i++){
+     const p=tramOffset(tramPointAt(i/80),0,side,0);
+     positions.push(Cesium.Cartesian3.fromDegrees(p.lon,p.lat,p.height));
+   }
+   tramEntities.push(v.entities.add({polyline:{positions,width:2,material:cableMaterial}}));
+ }
+ for(const tower of TRAM_ROUTE.slice(1,3)){
+   const ground=tower.height-76;
+   for(const [dx,dy] of [[-5,-5],[5,-5],[-5,5],[5,5]]){
+     tramEntities.push(v.entities.add({
+       position:Cesium.Cartesian3.fromDegrees(tower.lon+dx/(111320*Math.cos(tower.lat*Math.PI/180)),tower.lat+dy/110540,(tower.height+ground)/2),
+       cylinder:{length:tower.height-ground,topRadius:.55,bottomRadius:.8,material:Cesium.Color.fromCssColorString('#6b7280')}
+     }));
+   }
+   tramEntities.push(v.entities.add({
+     position:Cesium.Cartesian3.fromDegrees(tower.lon,tower.lat,tower.height-2),
+     box:{dimensions:new Cesium.Cartesian3(13,2,2),material:Cesium.Color.fromCssColorString('#4b5563')}
+   }));
+ }
+ for(const station of [TRAM_ROUTE[0],TRAM_ROUTE[3]]){
+   tramEntities.push(v.entities.add({
+     position:Cesium.Cartesian3.fromDegrees(station.lon,station.lat,station.height-8),
+     box:{dimensions:new Cesium.Cartesian3(22,15,13),material:Cesium.Color.fromCssColorString('#dbeafe').withAlpha(.72),outline:true,outlineColor:Cesium.Color.fromCssColorString('#991b1b')},
+     label:{text:station.name,font:'600 12px system-ui,sans-serif',fillColor:Cesium.Color.WHITE,outlineColor:Cesium.Color.BLACK,outlineWidth:3,style:Cesium.LabelStyle.FILL_AND_OUTLINE,verticalOrigin:Cesium.VerticalOrigin.BOTTOM,pixelOffset:new Cesium.Cartesian2(0,-42),distanceDisplayCondition:new Cesium.DistanceDisplayCondition(0,7000)}
+   }));
+   tramEntities.push(v.entities.add({
+     position:Cesium.Cartesian3.fromDegrees(station.lon,station.lat,station.height-1),
+     box:{dimensions:new Cesium.Cartesian3(24,17,2),material:Cesium.Color.fromCssColorString('#991b1b')}
+   }));
+ }
+ for(let cabinIndex=0;cabinIndex<2;cabinIndex++){
+   const parts=[
+     {entity:tramBox(v,[7,3.9,1.1],Cesium.Color.fromCssColorString('#c81e2b'),true),along:0,up:-6.1},
+     {entity:tramBox(v,[6.8,3.75,1.55],Cesium.Color.fromCssColorString('#172554').withAlpha(.92)),along:0,up:-4.75},
+     {entity:tramBox(v,[7,3.9,.75],Cesium.Color.fromCssColorString('#e5e7eb')),along:0,up:-3.65},
+     {entity:tramBox(v,[5.8,2.8,.55],Cesium.Color.fromCssColorString('#7f1d1d')),along:0,up:-6.95},
+     {entity:tramBox(v,[.35,.35,3.4],Cesium.Color.fromCssColorString('#374151')),along:-1.8,up:-1.7},
+     {entity:tramBox(v,[.35,.35,3.4],Cesium.Color.fromCssColorString('#374151')),along:1.8,up:-1.7},
+     {entity:tramBox(v,[4.6,.55,.55],Cesium.Color.fromCssColorString('#1f2937')),along:0,up:-.15}
+   ];
+   tramCabins.push({side:cabinIndex===0?-4.2:4.2,parts});
+ }
+ v.scene.preRender.addEventListener(updateTramway);
+}
+function tramAmbientT(now){
+ const cycle=(now/1000)%430;
+ if(cycle<18)return 0;
+ if(cycle<208){const t=(cycle-18)/190;return t*t*(3-2*t);}
+ if(cycle<226)return 1;
+ if(cycle<416){const t=(cycle-226)/190;return 1-t*t*(3-2*t);}
+ return 0;
+}
+function updateTramway(){
+ if(!tramViewer)return;
+ const camera=tramViewer.camera.positionCartographic;
+ const mid=TRAM_ROUTE[1];
+ const distance=Math.hypot((camera.longitude*180/Math.PI-mid.lon)*111320*Math.cos(mid.lat*Math.PI/180),(camera.latitude*180/Math.PI-mid.lat)*110540);
+ const visible=mode==='photo'&&(tramTourRunning||distance<9000);
+ for(const entity of tramEntities)entity.show=visible;
+ if(!visible)return;
+ const now=performance.now(),ambient=tramAmbientT(now);
+ const positions=tramTourRunning?[tramTourT,1-tramTourT]:[ambient,1-ambient];
+ tramCabins.forEach((cabin,index)=>{
+   const point=tramPointAt(positions[index]);
+   const sway=Math.sin(now/1400+index*2.1)*.012;
+   const orientation=Cesium.Transforms.headingPitchRollQuaternion(
+     Cesium.Cartesian3.fromDegrees(point.lon,point.lat,point.height),
+     new Cesium.HeadingPitchRoll(point.heading-Math.PI/2,sway,sway*.6)
+   );
+   for(const part of cabin.parts){
+     const p=tramOffset(point,part.along,cabin.side,part.up);
+     part.entity.position=Cesium.Cartesian3.fromDegrees(p.lon,p.lat,p.height);
+     part.entity.orientation=orientation;
+     part.entity.show=true;
+   }
+ });
+}
+function stopTramTour(){
+ tramTourRunning=false;cancelAnimationFrame(tramTourFrame);
+ $('tramHud').hidden=true;document.body.classList.remove('tram-touring');
+ const b=$('tramTour');if(b){b.textContent='Roosevelt Island Tramway tour';b.setAttribute('aria-pressed','false');}
+}
+function startTramTour(){
+ if(skylineTourRunning)stopSkylineTour();
+ if(palmDiveRunning)stopPalmDive();
+ if(tramTourRunning){stopTramTour();return;}
+ if(mode!=='photo'||!viewer||photoBusy){status('Enable photorealistic 3D before starting the Roosevelt Island Tramway tour.');return;}
+ ++cameraNavigationEpoch;++starFlightEpoch;active='manhattan';
+ const v=viewer;installTramway(v);v.camera.cancelFlight();
+ tramTourRunning=true;tramTourT=0;tramTourStart=0;
+ const b=$('tramTour');b.textContent='Stop tramway tour';b.setAttribute('aria-pressed','true');
+ showPanel(false);document.body.classList.add('tram-touring');$('tramHud').hidden=false;
+ const frame=now=>{
+   if(!tramTourRunning||mode!=='photo'||viewer!==v||v.isDestroyed()){stopTramTour();return;}
+   if(!tramTourStart)tramTourStart=now;
+   const raw=Math.min(1,(now-tramTourStart)/82000);
+   tramTourT=raw<.08?raw*raw/.08:raw>.92?1-(1-raw)*(1-raw)/.08:.08+(raw-.08)*.84/.84;
+   tramTourT=Math.max(0,Math.min(1,tramTourT));
+   const point=tramPointAt(tramTourT);
+   const cameraPoint=tramOffset(point,-42,58,24);
+   const lookOffset=tramTourT<.35?.18:tramTourT<.72?0:-.12;
+   v.camera.setView({
+     destination:Cesium.Cartesian3.fromDegrees(cameraPoint.lon,cameraPoint.lat,cameraPoint.height),
+     orientation:{heading:point.heading+lookOffset,pitch:-.14,roll:0}
+   });
+   $('tramStage').textContent=tramStage(tramTourT);
+   $('tramProgress').style.width=(tramTourT*100)+'%';
+   updateTramway();v.scene.requestRender();
+   if(raw<1)tramTourFrame=requestAnimationFrame(frame);
+   else{status('Arrived at Roosevelt Island · Roosevelt Island Tramway tour complete');setTimeout(stopTramTour,2500);}
+ };
+ const start=tramPointAt(0),cameraPoint=tramOffset(start,-90,110,55);
+ v.camera.flyTo({
+   destination:Cesium.Cartesian3.fromDegrees(cameraPoint.lon,cameraPoint.lat,cameraPoint.height),
+   orientation:{heading:start.heading,pitch:-.2,roll:0},duration:2.6,
+   complete:()=>{if(tramTourRunning)tramTourFrame=requestAnimationFrame(frame);},
+   cancel:()=>{if(tramTourRunning)stopTramTour();}
+ });
+ status('Roosevelt Island Tramway · Manhattan to Roosevelt Island');
+}
 const FRESH_LANDMARKS=[
  {id:'las-vegas-sphere',name:'Sphere · live reconstruction',lon:-115.16194,lat:36.12111,width:157,height:112,clipRadius:84,showDistance:16000}
 ];
@@ -1002,9 +1182,9 @@ async function installFreshLandmarks(v,tileset){
  });
 }
 let tileRecoveryAttempts=0,lastPhotoToken='';
-async function photo(provided,{automatic=false,recovery=false}={}){if(photoBusy)return;const token=typeof provided==='string'?provided:$('ionToken').value.trim();if(!token){$('modalStatus').textContent='Enter a scoped Cesium ion token.';return}lastPhotoToken=token;if(!recovery)tileRecoveryAttempts=0;photoBusy=true;photoWarming=true;clearTimeout(roadTimer);clearTimeout(poiTimer);roadAbort?.abort();poiAbort?.abort();$('startCesium').disabled=true;$('modalStatus').textContent='Connecting to photo-textured 3D tiles…';chip('CONNECTING PHOTO 3D');try{await loadCesium();Cesium.Ion.defaultAccessToken=token;if(!viewer){$('cesium').hidden=false;viewer=new Cesium.Viewer('cesium',{globe:new Cesium.Globe(Cesium.Ellipsoid.WGS84),baseLayer:false,animation:false,timeline:false,geocoder:false,homeButton:false,navigationHelpButton:false,sceneModePicker:false,baseLayerPicker:false,fullscreenButton:false,infoBox:false,selectionIndicator:false,requestRenderMode:true,maximumRenderTimeChange:Infinity,scene3DOnly:true,shadows:false});viewer.scene.globe.show=true;viewer.useDefaultRenderLoop=false;viewer.scene.requestRenderMode=false;configureCamera(viewer);wirePhotoLabels(viewer);wireTraffic(viewer);wireLiveSky(viewer);wireLivingCity(viewer);/* Experimental coastal renderer disabled pending GPU validation. */startQualityMonitor(viewer);applyGraphics();}
+async function photo(provided,{automatic=false,recovery=false}={}){if(photoBusy)return;const token=typeof provided==='string'?provided:$('ionToken').value.trim();if(!token){$('modalStatus').textContent='Enter a scoped Cesium ion token.';return}lastPhotoToken=token;if(!recovery)tileRecoveryAttempts=0;photoBusy=true;photoWarming=true;clearTimeout(roadTimer);clearTimeout(poiTimer);roadAbort?.abort();poiAbort?.abort();$('startCesium').disabled=true;$('modalStatus').textContent='Connecting to photo-textured 3D tiles…';chip('CONNECTING PHOTO 3D');try{await loadCesium();Cesium.Ion.defaultAccessToken=token;if(!viewer){$('cesium').hidden=false;viewer=new Cesium.Viewer('cesium',{globe:new Cesium.Globe(Cesium.Ellipsoid.WGS84),baseLayer:false,animation:false,timeline:false,geocoder:false,homeButton:false,navigationHelpButton:false,sceneModePicker:false,baseLayerPicker:false,fullscreenButton:false,infoBox:false,selectionIndicator:false,requestRenderMode:true,maximumRenderTimeChange:Infinity,scene3DOnly:true,shadows:false});viewer.scene.globe.show=true;viewer.useDefaultRenderLoop=false;viewer.scene.requestRenderMode=false;configureCamera(viewer);wirePhotoLabels(viewer);wireTraffic(viewer);wireLiveSky(viewer);wireLivingCity(viewer);installTramway(viewer);/* Experimental coastal renderer disabled pending GPU validation. */startQualityMonitor(viewer);applyGraphics();}
 if(tiles){viewer.scene.primitives.remove(tiles);tiles=null}tiles=await Cesium.createGooglePhotorealistic3DTileset({maximumScreenSpaceError:Math.max(24,currentGraphics().sse),cacheBytes:currentGraphics().cache*1048576,maximumCacheOverflowBytes:currentGraphics().overflow*1048576});viewer.scene.primitives.add(tiles);installFreshLandmarks(viewer,tiles);if(map){for(const marker of poiMarkers)marker.remove();poiMarkers=[];map.remove();map=null;ready=false;}applyGraphics();applyTileDetail();$('map').hidden=true;$('cesium').hidden=false;mode='photo';$('aerialMode').classList.remove('selected');$('standardMode').classList.remove('selected');$('photorealMode').classList.add('selected');$('dataNotice').textContent='';chip('PHOTO 3D ACTIVE');status('Streaming photorealistic tiles.');$('ionToken').value='';modal(false);viewer.useDefaultRenderLoop=true;viewer.resize();if(automatic&&!recovery&&!starKeys.has(active)&&!regions[active]){const p=places[active];viewer.camera.viewBoundingSphere(new Cesium.BoundingSphere(Cesium.Cartesian3.fromDegrees(p[1],p[2]),200),new Cesium.HeadingPitchRange(-.45,-.8,Math.max(650,1200*Math.pow(2,16-p[3]))));}else jump(active);applyNight();const startupTiles=tiles;let finished=false;let removeReady;const finish=()=>{if(finished)return;finished=true;removeReady?.();if(tiles!==startupTiles)return;photoWarming=false;if(mode==='photo'){if(qualityChoice==='auto'){effectiveQuality='performance';adaptiveRenderer.reset();}if(frameChoice==='auto')frameTarget=30;applyGraphics();probeRefresh();setTimeout(()=>{if(mode==='photo'&&tiles===startupTiles&&!sceneMoving)schedulePOIs();},1500);}};removeReady=startupTiles.initialTilesLoaded.addEventListener(()=>setTimeout(finish,350));setTimeout(finish,8000);}catch(e){photoWarming=false;mode='map';if(!map)mapInit();if(viewer)viewer.useDefaultRenderLoop=false;$('cesium').hidden=true;$('map').hidden=false;$('modalStatus').textContent='Photorealistic mode unavailable: '+e.message;chip('PHOTO 3D UNAVAILABLE');status('Photorealistic mode could not start. Standard map remains available.');if(!automatic){modal(true);$('modalStatus').textContent='Photorealistic mode unavailable. Check token permissions, allowed URLs and quota.';}}finally{photoBusy=false;$('startCesium').disabled=false}}
-function standard(){if(palmDiveRunning)stopPalmDive();if(skylineTourRunning)stopSkylineTour();if(photoBusy)return;++cameraNavigationEpoch;cancelRefinement();sceneStageEpoch++;sceneStageReady=false;clearTraffic();photoWarming=false;if(!map)mapInit();aerialEnabled=false;$('aerialMode').classList.remove('selected');if(map?.getLayer('usgs-aerial-layer'))map.setLayoutProperty('usgs-aerial-layer','visibility','visible');if(viewLighting!=='day'){viewLighting='day';applyNight();}if(viewer){viewer.camera.cancelFlight();viewer.useDefaultRenderLoop=false;}mode='map';$('map').hidden=false;$('cesium').hidden=true;$('standardMode').classList.remove('selected');$('photorealMode').classList.remove('selected');$('dataNotice').textContent='Mapped 3D footprints. Heights may be estimated.';chip(ready?'3D MAP READY':'STARTING MAP');map?.resize();jump(active);applyNight();schedulePOIs()}
+function standard(){if(palmDiveRunning)stopPalmDive();if(skylineTourRunning)stopSkylineTour();if(tramTourRunning)stopTramTour();if(photoBusy)return;++cameraNavigationEpoch;cancelRefinement();sceneStageEpoch++;sceneStageReady=false;clearTraffic();photoWarming=false;if(!map)mapInit();aerialEnabled=false;$('aerialMode').classList.remove('selected');if(map?.getLayer('usgs-aerial-layer'))map.setLayoutProperty('usgs-aerial-layer','visibility','visible');if(viewLighting!=='day'){viewLighting='day';applyNight();}if(viewer){viewer.camera.cancelFlight();viewer.useDefaultRenderLoop=false;}mode='map';$('map').hidden=false;$('cesium').hidden=true;$('standardMode').classList.remove('selected');$('photorealMode').classList.remove('selected');$('dataNotice').textContent='Mapped 3D footprints. Heights may be estimated.';chip(ready?'3D MAP READY':'STARTING MAP');map?.resize();jump(active);applyNight();schedulePOIs()}
 Object.assign(places,{"london":["London, UK",-0.1276,51.5072,16],"edinburgh":["Edinburgh, UK",-3.1883,55.9533,16],"manchester":["Manchester, UK",-2.2426,53.4808,16],"dublin":["Dublin, Ireland",-6.2603,53.3498,16],"towerbridge":["Tower Bridge, London",-0.0754,51.5055,16],"paris":["Paris, France",2.3522,48.8566,16],"eiffel":["Eiffel Tower, Paris",2.2945,48.8584,16],"lyon":["Lyon, France",4.8357,45.764,16],"amsterdam":["Amsterdam, Netherlands",4.9041,52.3676,16],"brussels":["Brussels, Belgium",4.3517,50.8503,16],"berlin":["Berlin, Germany",13.405,52.52,16],"munich":["Munich, Germany",11.582,48.1351,16],"hamburg":["Hamburg, Germany",9.9937,53.5511,16],"frankfurt":["Frankfurt, Germany",8.6821,50.1109,16],"zurich":["Zurich, Switzerland",8.5417,47.3769,16],"vienna":["Vienna, Austria",16.3738,48.2082,16],"rome":["Rome, Italy",12.4964,41.9028,16],"colosseum":["Colosseum, Rome",12.4922,41.8902,16],"milan":["Milan, Italy",9.19,45.4642,16],"venice":["Venice, Italy",12.3155,45.4408,16],"florence":["Florence, Italy",11.2558,43.7696,16],"barcelona":["Barcelona, Spain",2.1734,41.3851,16],"madrid":["Madrid, Spain",-3.7038,40.4168,16],"lisbon":["Lisbon, Portugal",-9.1393,38.7223,16],"athens":["Athens, Greece",23.7275,37.9838,16],"copenhagen":["Copenhagen, Denmark",12.5683,55.6761,16],"stockholm":["Stockholm, Sweden",18.0686,59.3293,16],"oslo":["Oslo, Norway",10.7522,59.9139,16],"helsinki":["Helsinki, Finland",24.9384,60.1699,16],"prague":["Prague, Czechia",14.4378,50.0755,16],"warsaw":["Warsaw, Poland",21.0122,52.2297,16],"budapest":["Budapest, Hungary",19.0402,47.4979,16],"tallinn":["Tallinn, Estonia",24.7536,59.437,16],"riga":["Riga, Latvia",24.1052,56.9496,16],"vilnius":["Vilnius, Lithuania",25.2797,54.6872,16],"bucharest":["Bucharest, Romania",26.1025,44.4268,16]});
 Object.assign(destinationGroups,{"Europe · UK and Ireland":["london","edinburgh","manchester","dublin","towerbridge"],"Europe · Western":["paris","eiffel","lyon","amsterdam","brussels","berlin","munich","hamburg","frankfurt","zurich","vienna"],"Europe · Southern":["rome","colosseum","milan","venice","florence","barcelona","madrid","lisbon","athens"],"Europe · Northern and Eastern":["copenhagen","stockholm","oslo","helsinki","prague","warsaw","budapest","tallinn","riga","vilnius","bucharest"]});
 Object.assign(places,{"toronto":["Toronto, Canada",-79.3832,43.6532,16],"cntower":["CN Tower, Canada",-79.3871,43.6426,16],"vancouver":["Vancouver, Canada",-123.1207,49.2827,16],"montreal":["Montreal, Canada",-73.5673,45.5019,16],"calgary":["Calgary, Canada",-114.0719,51.0447,16],"ottawa":["Ottawa, Canada",-75.6972,45.4215,16],"edmonton":["Edmonton, Canada",-113.4909,53.5461,16],"quebeccity":["Quebec City, Canada",-71.208,46.8139,16],"winnipeg":["Winnipeg, Canada",-97.1384,49.8951,16],"halifax":["Halifax, Canada",-63.5752,44.6488,16],"victoriabc":["Victoria, Canada",-123.3656,48.4284,16],"niagara":["Niagara Falls, Canada",-79.074,43.0799,16],"banff":["Banff, Canada",-115.5708,51.1784,14],"tokyo":["Tokyo, Japan",139.7671,35.6812,16],"shibuya":["Shibuya Crossing, Japan",139.7006,35.6595,16],"shinjuku":["Shinjuku, Japan",139.7003,35.6909,16],"tokyotower":["Tokyo Tower, Japan",139.7454,35.6586,16],"skytree":["Tokyo Skytree, Japan",139.8107,35.7101,16],"osaka":["Osaka, Japan",135.5023,34.6937,16],"kyoto":["Kyoto, Japan",135.7681,35.0116,16],"yokohama":["Yokohama, Japan",139.638,35.4437,16],"nagoya":["Nagoya, Japan",136.9066,35.1815,16],"kobe":["Kobe, Japan",135.1955,34.6901,16],"hiroshima":["Hiroshima, Japan",132.4553,34.3853,16],"fukuoka":["Fukuoka, Japan",130.4017,33.5902,16],"sapporo":["Sapporo, Japan",141.3545,43.0618,16],"sendai":["Sendai, Japan",140.8719,38.2682,16],"fuji":["Mount Fuji, Japan",138.7274,35.3606,12],"sydney":["Sydney, Australia",151.2093,-33.8688,16],"opera":["Sydney Opera House, Australia",151.2153,-33.8568,16],"harbourbridge":["Sydney Harbour Bridge, Australia",151.2108,-33.8523,16],"melbourne":["Melbourne, Australia",144.9631,-37.8136,16],"brisbane":["Brisbane, Australia",153.026,-27.4705,16],"perth":["Perth, Australia",115.8605,-31.9505,16],"adelaide":["Adelaide, Australia",138.6007,-34.9285,16],"canberra":["Canberra, Australia",149.13,-35.2809,16],"goldcoast":["Gold Coast, Australia",153.43,-28.002,16],"hobart":["Hobart, Australia",147.3272,-42.8821,16],"darwin":["Darwin, Australia",130.8456,-12.4634,16],"cairns":["Cairns, Australia",145.7709,-16.9186,16],"bondi":["Bondi Beach, Australia",151.2743,-33.8915,16],"newcastleau":["Newcastle, Australia",151.7817,-32.9283,16]});
@@ -1342,6 +1522,7 @@ function stopSkylineTour(){
 function skylineRotor(){try{const A=window.AudioContext||window.webkitAudioContext;if(!A)return;const a=new A();skylineAudio=a;a.resume().catch(()=>{});const buffer=a.createBuffer(1,a.sampleRate*2,a.sampleRate),samples=buffer.getChannelData(0);let low=0;for(let i=0;i<samples.length;i++){low=.96*low+.04*(Math.random()*2-1);samples[i]=low;}const noise=a.createBufferSource();noise.buffer=buffer;noise.loop=true;const filter=a.createBiquadFilter();filter.type='lowpass';filter.frequency.value=240;const gain=a.createGain();gain.gain.value=.045;skylineRotorGain=gain;const pulse=a.createOscillator();pulse.frequency.value=13;const depth=a.createGain();depth.gain.value=.025;pulse.connect(depth).connect(gain.gain);noise.connect(filter).connect(gain).connect(a.destination);noise.start();pulse.start();}catch(_){}}
 function startSkylineTour(){
  if(palmDiveRunning)stopPalmDive();
+ if(tramTourRunning)stopTramTour();
  if(skylineTourRunning){stopSkylineTour();return;}
  if(mode!=='photo'||!viewer||photoBusy){status('Enable photorealistic 3D before starting the NYC helicopter tour.');return;}
  ++cameraNavigationEpoch;++starFlightEpoch;active='manhattan';
@@ -1368,6 +1549,8 @@ function startSkylineTour(){
  status('NYC helicopter tour · Pinch or scroll for binoculars · Drag to look around');
 }
 $('skylineTour').onclick=startSkylineTour;
+$('tramTour').onclick=startTramTour;
+$('stopTramTour').onclick=stopTramTour;
 $('stopSkylineTour').onclick=stopSkylineTour;
 $('binocularButton').onclick=()=>setBinocularMagnification(skylineTargetMagnification>1.08?1:2.6);
 document.addEventListener('keydown',e=>{

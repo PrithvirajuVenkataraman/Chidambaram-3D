@@ -85,3 +85,19 @@ test('living city chooses planes boats birds and fountains by place',()=>{
   assert.ok(html.includes('id="livingCityToggle"'));
   assert.ok(js.includes('updateTrafficLights'));
 });
+test('Roosevelt Island Tramway route and tour stages are modelled',()=>{
+  const start=js.indexOf('const TRAM_ROUTE');
+  const end=js.indexOf('\nlet tramViewer',start);
+  assert.ok(start>=0&&end>start,'tramway helpers should be present');
+  const helpers=vm.runInNewContext(js.slice(start,end)+';({TRAM_ROUTE,tramPointAt,tramStage,tramDistanceMeters})');
+  assert.equal(helpers.TRAM_ROUTE.length,4);
+  assert.ok(helpers.tramDistanceMeters()>880&&helpers.tramDistanceMeters()<1020);
+  const startPoint=helpers.tramPointAt(0),mid=helpers.tramPointAt(.5),endPoint=helpers.tramPointAt(1);
+  assert.ok(mid.height>startPoint.height&&mid.height>endPoint.height);
+  assert.match(helpers.tramStage(.1),/Manhattan/);
+  assert.match(helpers.tramStage(.55),/East River|Queensboro/);
+  assert.match(helpers.tramStage(.95),/Roosevelt Island/);
+  assert.ok(html.includes('id="tramTour"'));
+  assert.ok(html.includes('id="tramHud"'));
+  assert.ok(js.includes('startTramTour'));
+});
