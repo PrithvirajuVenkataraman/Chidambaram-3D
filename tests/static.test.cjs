@@ -141,3 +141,8 @@ test('configured Cesium env token is used without manual entry',()=>{
 });
 
 test('helicopter song video is hidden',()=>{const css=require('fs').readFileSync('style.css','utf8');assert.ok(css.includes('#skylineMusicPlayer{position:absolute;width:1px;height:1px'));assert.ok(js.includes('playSkylineSong'));assert.ok(js.includes('unMute'));assert.ok(js.includes('youtube.com/iframe_api'));assert.ok(!css.includes('drop-shadow(0 0 18px'));});
+test('coastal waves enabled, distance-scaled, no cloud billboards',()=>{
+  assert.ok(js.includes('wireCoastalWaves(viewer)'));
+  assert.ok(js.includes('material.uniforms.strength'));
+  assert.ok(!js.includes('cloudBillboards'));
+});
