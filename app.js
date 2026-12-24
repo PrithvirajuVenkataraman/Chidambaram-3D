@@ -1483,7 +1483,7 @@ void main(){
    const results=await Promise.allSettled(jobs.slice(i,i+3).map(async([a,b])=>({k:z+'/'+a+'/'+b,polys:await tilePolygons(z,a,b,signal)})));
    if(e!==epoch||signal.aborted||!enabled())return;
    for(const result of results){if(result.status==='rejected'){lastKey='';continue;}const {k,polys}=result.value;if(shown.has(k)||!polys.length)continue;
-    try{const primitive=new C.Primitive({geometryInstances:geometry(polys),appearance:new C.EllipsoidSurfaceAppearance({aboveGround:true,material:waveMaterial(),translucent:true}),asynchronous:true});v.scene.primitives.add(primitive);const group=[primitive];shown.set(k,group);const [tz,tx,ty]=k.split('/').map(Number);const mesh=surfGeometry(polys,tz,tx,ty);if(mesh){const surf=new C.Primitive({geometryInstances:new C.GeometryInstance({geometry:mesh}),appearance:surfAppearance(),asynchronous:false,compressVertices:false});v.scene.primitives.add(surf);group.push(surf);}}catch(err){console.warn('Ocean geometry skipped',err);}
+    try{const primitive=new C.Primitive({geometryInstances:geometry(polys),appearance:new C.EllipsoidSurfaceAppearance({aboveGround:true,material:waveMaterial(),translucent:true}),asynchronous:true});v.scene.primitives.add(primitive);shown.set(k,[primitive]);}catch(err){console.warn('Ocean geometry skipped',err);}
    }
   }
  }
