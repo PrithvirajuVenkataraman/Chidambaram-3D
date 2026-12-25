@@ -215,3 +215,16 @@ test('refresh rate matches display (ProMotion tolerant)',()=>{
   const refreshTier=vm.runInNewContext('const frameRates=[30,60,90,120,144,165,180,240,360,480];'+js.slice(start,end)+';refreshTier');
   assert.equal(refreshTier(120),120);assert.equal(refreshTier(60),60);assert.equal(refreshTier(90),90);
 });
+
+test('India main city destinations in catalog dock and search',()=>{
+  const india={chennai:[80.2707,13.0827],marinabeach:[80.2824,13.05],hyderabad:[78.4867,17.385],charminar:[78.4747,17.3616],hitechcity:[78.3772,17.4435],bengaluru:[77.5946,12.9716],cubbonpark:[77.5929,12.9763],ubcity:[77.5955,12.9719],mumbai:[72.8777,19.076],bandraworlisealink:[72.82,19.03],delhi:[77.209,28.6139],indiagate:[77.2295,28.6129]};
+  for(const [key,[lon,lat]] of Object.entries(india)){
+    assert.ok(js.includes('"'+key+'":['),key+' in places');
+    assert.ok(js.includes(lon+','+lat),key+' coordinates');
+    assert.ok(lon>68&&lon<98&&lat>6&&lat<36,key+' within India bounds');
+  }
+  assert.ok(js.includes('"India":["chennai","marinabeach","hyderabad","charminar","hitechcity","bengaluru","cubbonpark","ubcity","mumbai","bandraworlisealink","delhi","indiagate"]'));
+  assert.ok(html.includes('<option>India</option>'),'region filter');
+  for(const key of ['chennai','hyderabad','bengaluru','mumbai','delhi'])assert.ok(html.includes('data-place="'+key+'"'),key+' in dock');
+  assert.ok(js.includes("bangalore:'bengaluru'")&&js.includes("newdelhi:'delhi'"),'search aliases');
+});
