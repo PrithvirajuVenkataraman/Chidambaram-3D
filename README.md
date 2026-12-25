@@ -16,8 +16,8 @@ Explore the world in an interactive 3D map, from city skylines and famous landma
 - Day, simulated 3D night and stargazing modes.
 - NYC helicopter tour with an official Alicia Keys music-video embed and pinch/scroll binocular zoom over Manhattan.
 - Fresh-landmark overrides for places newer than the photorealistic capture, starting with a procedurally rebuilt Las Vegas Sphere with animated LED shows and clipping of the outdated tile geometry underneath.
-- Live sky and weather from Open-Meteo: destination local time, sun/moon position, cloud cover and fog.
-- Fresh buildings (OSM 2026) layer using Cesium OSM Buildings: on by default worldwide, near-opaque newer footprints over photorealistic tiles, distance-limited; toggle off in Settings for photo tiles only.
+- Live sky and weather from Open-Meteo: destination local time, sun/moon position, cloud cover (no fog/haze overlay).
+- Fresh buildings (OSM 2026) layer using Cesium OSM Buildings: on by default worldwide, near-opaque newer footprints in muted building tones over photorealistic tiles, distance-limited; toggle off in Settings for photo tiles only.
 - Living-city layer with OSM streetlights and Bellagio fountain particles.
 - Roosevelt Island Tramway reconstruction with twin cables, towers, stations, two moving red cabins, and an 82-second Manhattan-to-Roosevelt Island guided tour.
 

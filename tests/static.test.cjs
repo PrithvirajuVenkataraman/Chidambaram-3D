@@ -19,7 +19,7 @@ test('dragging relaxes tile detail and culls stale requests',()=>{
     assert.equal(capable.preload,true);
     const binocular=streamingPolicy({sse},true,0,0,{effectiveType:'4g'},2.6);
     assert.ok(binocular.sse<stationary.sse);
-    assert.equal(binocular.cull,false);
+    assert.equal(binocular.cull,true,'stale requests culled during detail boost');
     assert.equal(binocular.preload,true);
   }
 });
@@ -87,17 +87,19 @@ test('fresh landmark override rebuilds the Las Vegas Sphere',()=>{
   assert.ok(js.includes('ClippingPolygonCollection'));
   assert.ok(js.includes('drawSphereShow'));
 });
-test('live sky maps weather codes to fog, no precipitation rendering',()=>{
+test('live sky weather codes, no precipitation, no white fog/haze overlay',()=>{
   const start=js.indexOf('function weatherDescription');
   const end=js.indexOf('\nlet liveSkyEnabled',start);
   assert.ok(start>=0&&end>start,'weather helpers should be present');
-  const helpers=vm.runInNewContext(js.slice(start,end)+';({weatherDescription,fogDensityForWeather})');
+  const helpers=vm.runInNewContext(js.slice(start,end)+';({weatherDescription})');
   assert.equal(helpers.weatherDescription(0),'Clear');
   assert.equal(helpers.weatherDescription(61),'Rain');
   assert.equal(helpers.weatherDescription(71),'Snow');
-  assert.ok(helpers.fogDensityForWeather(45,90)>helpers.fogDensityForWeather(0,0));
   assert.ok(!js.includes('precipitationKind'));assert.ok(!js.includes('precipitationCollection'));assert.ok(!js.includes('buildLiveSkyVisuals'));
   assert.ok(js.includes('api.open-meteo.com/v1/forecast'));
+  assert.ok(!js.includes('fogDensityForWeather'));assert.ok(!js.includes('fog.enabled=true'));
+  assert.ok(js.includes('fog.enabled=false'));assert.ok(!js.includes('skyAtmosphere.show=true'));
+  assert.ok(js.includes('showGroundAtmosphere=false'));
   assert.ok(html.includes('id="weatherHud"'));
   assert.ok(html.includes('id="liveSkyToggle"'));
 });
@@ -128,7 +130,12 @@ test('Roosevelt Island Tramway route and ambient cabins are modelled',()=>{
   assert.ok(!js.includes('startTramTour'));
   assert.ok(js.includes('viewTramway'));
   assert.ok(js.includes('tramAmbientT'));assert.ok(js.includes('sampleTramGround'));assert.ok(js.includes('distance<14000'));
-  assert.ok(js.includes('tourDetailBoost=2.2'));
+  assert.ok(js.includes('tourDetailBoost=1.6'));
+  assert.ok(!js.includes('tourDetailBoost=2.2'));
+  assert.ok(js.includes('beginPriorityFlight'));assert.ok(js.includes('tramFocusUntil'));
+  assert.ok(js.includes('updateTramway();\n beginPriorityFlight')||js.includes('tramFocusUntil=performance.now()+90000;updateTramway();'));
+  assert.ok(!js.includes('tramEntities=[];tramCabins=[];tramViewer=null;installTramway(v);'),'no tram rebuild');
+  assert.ok(js.includes('priorityFlightActive()'));
 });
 test('photorealistic Cesium ion is the only visible mode',()=>{
   assert.ok(!html.includes('id="aerialMode"'));
@@ -162,7 +169,7 @@ test('blue-hour night bundle',()=>{
   assert.ok(js.includes("vec3(.50,.58,.82)"));
   assert.ok(js.includes('windowColor'));
   assert.ok(js.includes('#0a1836'));
-  assert.ok(js.includes('fog.minimumBrightness=viewLighting'));
+  assert.ok(js.includes('fog.enabled=false'));assert.ok(!js.includes('fog.minimumBrightness'));
   assert.ok(js.includes("pixelSize:7"));
 });
 
@@ -188,7 +195,9 @@ test('fresh OSM buildings layer is default on worldwide and distance limited',()
   assert.ok(js.includes('Cesium.createOsmBuildingsAsync'));
   assert.ok(js.includes('let freshBuildingsEnabled=true'));
   assert.ok(js.includes('height<14000'));
-  assert.ok(js.includes('rgba(236,226,208,0.92)'));
+  assert.ok(!js.includes('rgba(236,226,208'),'no near-white snow shell');
+  assert.ok(js.includes('rgba(140,118,94,0.90)'));
+  assert.ok(js.includes('showOutline:false'));
   assert.ok(html.includes('id="freshBuildingsToggle"'));
   assert.ok(html.includes('Fresh buildings (OSM 2026)'));
   assert.ok(html.includes('On by default worldwide'));

@@ -56,7 +56,7 @@ let roadDrawGeneration=0;
 let collisionDirty=true, collisionStamp='', collisionLast=0;
 const collisionCanvas=document.createElement('canvas'),collisionContext=collisionCanvas.getContext('2d'),collisionWidths=new Map();
 function resolveLabelCollisions(v){
- if(mode!=='photo'||nightEnabled||photoWarming)return;
+ if(mode!=='photo'||nightEnabled||photoWarming||priorityFlightActive())return;
  const now=performance.now();if(now-collisionLast<(sceneMoving?400:100))return;const c=v.camera,p=c.positionWC,d=c.directionWC,u=c.upWC,canvas=v.scene.canvas;
  const stamp=[p.x,p.y,p.z,d.x,d.y,d.z,u.x,u.y,u.z,canvas.clientWidth,canvas.clientHeight].join(':');
  if(!collisionDirty&&stamp===collisionStamp)return;
@@ -174,6 +174,7 @@ async function vectorRoads(p,signal){
  return parseRoads(rows.flatMap(r=>r.status==='fulfilled'?r.value:[]),p);
 }
 async function loadRoads(){
+ if(priorityFlightActive())return;
  if(!roadsEnabled||nightEnabled){clearRoads();return}
  const p=roadView();if(!p){clearRoads();roadStatus('Zoom closer to see route numbers.');return}
  const key=mode+':'+Number(freewayEnabled)+Number(streetEnabled)+':'+Math.round(p.lon*100)+':'+Math.round(p.lat*100)+':'+Math.round(p.radius/2000);
@@ -268,9 +269,34 @@ function wireTraffic(v){
 }
 
 let tourDetailBoost=1;
+let priorityFlightUntil=0,priorityFlightTimer=null,foamClear=null;
+function priorityFlightActive(){return performance.now()<priorityFlightUntil;}
+function beginPriorityFlight(settleMs=9000){
+ priorityFlightUntil=performance.now()+settleMs;
+ clearTimeout(priorityFlightTimer);clearTimeout(roadTimer);clearTimeout(poiTimer);
+ roadAbort?.abort();poiAbort?.abort();livingCityAbort?.abort();
+ if(photoLabels)photoLabels.show=false;
+ if(roadLabels)roadLabels.show=false;
+ if(livingPoints)livingPoints.show=false;
+ if(livingBillboards)livingBillboards.show=false;
+ if(freshBuildingsTileset)freshBuildingsTileset.show=false;
+ foamClear?.();
+}
+function endPriorityFlight(){
+ priorityFlightUntil=0;clearTimeout(priorityFlightTimer);
+ if(photoLabels)photoLabels.show=labelsEnabled;
+ if(roadLabels)roadLabels.show=true;
+ if(livingPoints)livingPoints.show=true;
+ if(livingBillboards)livingBillboards.show=true;
+ syncFreshBuildings();schedulePOIs();scheduleLivingCity();
+}
+function schedulePriorityFlightEnd(ms=5000){
+ clearTimeout(priorityFlightTimer);
+ priorityFlightTimer=setTimeout(()=>{if(!skylineTourRunning){tourDetailBoost=1;applyTileDetail();}endPriorityFlight();},ms);
+}
 let sceneStageEpoch=0,sceneStageReady=false,sceneRoadDrawing=false,sceneMoving=false,sceneStableSince=0,sceneFrameStart=0,sceneFrames=0,sceneFPS=0;
 function schedulePOIs(){
- if(photoWarming||photoBusy)return;
+ if(photoWarming||photoBusy||priorityFlightActive())return;
  if(mode!=='photo'){scheduleRoads();clearTimeout(poiTimer);poiTimer=setTimeout(()=>{updateLabels();loadPOIs()},700);return;}
  const epoch=++sceneStageEpoch;sceneStageReady=false;sceneStableSince=performance.now();clearTimeout(roadTimer);clearTimeout(poiTimer);roadAbort?.abort();poiAbort?.abort();trafficAbort?.abort();
  roadTimer=setTimeout(async()=>{try{await loadRoads();}catch(e){console.warn('Road stage',e);}
@@ -380,9 +406,10 @@ async function applyNight(){clearRoads();++roadGeneration;roadAbort?.abort();roa
    if(dayCamera){v.camera.cancelFlight();v.camera.setView(dayCamera);dayCamera=null;}
    try{if(tiles)tiles.customShader=viewLighting==='stargaze'?parkNightShader():viewLighting==='night3d'?simulatedNightShader():undefined;}
    catch(e){viewLighting='day';syncLighting();if(tiles)tiles.customShader=undefined;status('Simulated 3D lighting unavailable on this device.');return;}
-   v.scene.backgroundColor=viewLighting==='night3d'?Cesium.Color.fromCssColorString('#0a1836'):Cesium.Color.BLACK;
-   v.scene.fog.minimumBrightness=viewLighting==='night3d'?0.20:0.08;
-   if(v.scene.skyAtmosphere)v.scene.skyAtmosphere.show=true;
+   v.scene.backgroundColor=viewLighting==='night3d'?Cesium.Color.fromCssColorString('#0a1836'):Cesium.Color.fromCssColorString('#6f9fc4');
+   v.scene.fog.enabled=false;
+   if(v.scene.skyAtmosphere)v.scene.skyAtmosphere.show=false;
+   if(v.scene.globe)v.scene.globe.showGroundAtmosphere=false;
    if(v.scene.moon)v.scene.moon.show=true;
    chip(viewLighting==='night3d'?'3D NIGHT · SIMULATED':'PHOTO 3D ACTIVE');
    status(viewLighting==='stargaze'?'Stargazing: astronomical star-map background with simulated moonlit terrain.':viewLighting==='night3d'?'Blue-hour night: original buildings with simulated window and street lighting.':'Daytime photorealistic 3D tiles.');
@@ -407,7 +434,7 @@ function currentGraphics(){return graphics[effectiveQuality]}
 // One controller owns geometry, resolution, tile pressure and diagnostics.
 function streamingPolicy(g,moving,pending,processing,connection,detailBoost=1,capable=false){
  const constrained=!!connection?.saveData||['slow-2g','2g','3g'].includes(connection?.effectiveType);
- if(detailBoost>1.08)return {sse:Math.min(8/detailBoost,Math.max(1,g.sse/detailBoost)),delay:0,cull:false,cullMultiplier:60,preload:!constrained};
+ if(detailBoost>1.08){const boost=Math.min(detailBoost,1.8);return {sse:Math.min(8/boost,Math.max(1,g.sse/boost)),delay:0,cull:true,cullMultiplier:20,preload:!constrained};}
  if(!moving)return {sse:g.sse,delay:0,cull:false,cullMultiplier:60,preload:!constrained};
  const pressure=pending+processing;
  // While dragging, favour a complete coarse scene over chasing stationary
@@ -774,21 +801,16 @@ function weatherDescription(code){
  if(code>=95)return 'Thunderstorm';
  return 'Live weather';
 }
-function fogDensityForWeather(code,cloudCover){
- let density=.00008+Math.max(0,Math.min(100,cloudCover||0))*.0000012;
- if(code===45||code===48)density=.0016;
- return density;
-}
 let liveSkyEnabled=true,liveSkyKey='',liveSkyFetchedAt=0,liveSkyAbort=null,liveWeather=null;
 function applyLiveSkyScene(v,weather){
  v.clock.currentTime=Cesium.JulianDate.now();v.clock.shouldAnimate=true;v.clock.multiplier=1;
  if(v.scene.sun)v.scene.sun.show=true;
  if(v.scene.moon)v.scene.moon.show=true;
- if(v.scene.skyAtmosphere)v.scene.skyAtmosphere.show=true;
+ if(v.scene.skyAtmosphere)v.scene.skyAtmosphere.show=false;
+ if(v.scene.globe)v.scene.globe.showGroundAtmosphere=false;
  v.scene.globe.enableLighting=liveSkyEnabled&&viewLighting==='day';
- v.scene.fog.enabled=true;
- v.scene.fog.density=liveSkyEnabled?fogDensityForWeather(weather.weather_code,weather.cloud_cover):.00008;
- v.scene.fog.minimumBrightness=.08;
+ // No fog / white haze overlay: it washed buildings out like snow.
+ v.scene.fog.enabled=false;
 }
 async function scheduleLiveSky(lon,lat){
  if(!liveSkyEnabled||mode!=='photo'||!viewer||!Number.isFinite(lon)||!Number.isFinite(lat))return;
@@ -887,7 +909,7 @@ function buildLivingCity(v,center){
  if(kinds.includes('streetlights'))loadStreetlights(center);
 }
 function scheduleLivingCity(){
- if(!livingCityEnabled||mode!=='photo'||!viewer)return;
+ if(!livingCityEnabled||mode!=='photo'||!viewer||priorityFlightActive())return;
  const center=viewCenter();if(!center||center.range>30000)return;
  const key=Math.round(center.lon*100)+':'+Math.round(center.lat*100)+':'+active;
  if(key===livingCityKey)return;livingCityKey=key;buildLivingCity(viewer,center);
@@ -912,7 +934,7 @@ function updateTrafficLights(){
 function wireLivingCity(v){
  v.camera.moveEnd.addEventListener(scheduleLivingCity);
  v.scene.preRender.addEventListener(()=>{
-   if(!livingCityEnabled||mode!=='photo')return;
+   if(!livingCityEnabled||mode!=='photo'||priorityFlightActive())return;
    const now=performance.now(),dt=Math.min(.05,(now-livingCityLastFrame)/1000||0);livingCityLastFrame=now;
    const dark=viewLighting==='night3d'||(liveWeather&&liveWeather.is_day===0);
    for(const point of streetlightPoints)point.show=dark;
@@ -934,7 +956,7 @@ function wireLivingCity(v){
    }
  });
 }
-let tramGroundOffset=0,tramGroundSampled=false;
+let tramGroundOffset=-26,tramGroundSampled=false,tramFocusUntil=0; // NYC ellipsoidal ground approx; refined by translation, never rebuilt
 const TRAM_ROUTE=[
  {name:'Manhattan station · East 60th St & Second Ave',lon:-73.96435,lat:40.76095,height:34},
  {name:'York Avenue tower',lon:-73.95865,lat:40.75975,height:84},
@@ -1010,7 +1032,7 @@ function installTramway(v){
  for(const station of [TRAM_ROUTE[0],TRAM_ROUTE[3]]){
    tramEntities.push(v.entities.add({
      position:Cesium.Cartesian3.fromDegrees(station.lon,station.lat,tramGroundOffset+station.height-8),
-     box:{dimensions:new Cesium.Cartesian3(22,15,13),material:Cesium.Color.fromCssColorString('#dbeafe').withAlpha(.45),outline:true,outlineColor:Cesium.Color.fromCssColorString('#991b1b')},
+     box:{dimensions:new Cesium.Cartesian3(22,15,13),material:Cesium.Color.fromCssColorString('#1e3a5f').withAlpha(.55),outline:true,outlineColor:Cesium.Color.fromCssColorString('#991b1b')},
      label:{text:station.name,font:'600 12px system-ui,sans-serif',fillColor:Cesium.Color.WHITE,outlineColor:Cesium.Color.BLACK,outlineWidth:3,style:Cesium.LabelStyle.FILL_AND_OUTLINE,verticalOrigin:Cesium.VerticalOrigin.BOTTOM,pixelOffset:new Cesium.Cartesian2(0,-42),distanceDisplayCondition:new Cesium.DistanceDisplayCondition(0,7000)}
    }));
    tramEntities.push(v.entities.add({
@@ -1022,7 +1044,7 @@ function installTramway(v){
    const parts=[
      {entity:tramBox(v,[8.6,4.6,1.3],Cesium.Color.fromCssColorString('#c81e2b'),true),along:0,up:-6.1},
      {entity:tramBox(v,[8.4,4.45,1.8],Cesium.Color.fromCssColorString('#172554').withAlpha(.92)),along:0,up:-4.75},
-     {entity:tramBox(v,[8.6,4.6,.9],Cesium.Color.fromCssColorString('#e5e7eb')),along:0,up:-3.65},
+     {entity:tramBox(v,[8.6,4.6,.9],Cesium.Color.fromCssColorString('#7f1d1d')),along:0,up:-3.65},
      {entity:tramBox(v,[7,3.4,.65],Cesium.Color.fromCssColorString('#7f1d1d')),along:0,up:-6.95},
      {entity:tramBox(v,[.35,.35,3.4],Cesium.Color.fromCssColorString('#374151')),along:-1.8,up:-1.7},
      {entity:tramBox(v,[.35,.35,3.4],Cesium.Color.fromCssColorString('#374151')),along:1.8,up:-1.7},
@@ -1045,7 +1067,7 @@ function updateTramway(){
  const camera=tramViewer.camera.positionCartographic;
  const mid=TRAM_ROUTE[1];
  const distance=Math.hypot((camera.longitude*180/Math.PI-mid.lon)*111320*Math.cos(mid.lat*Math.PI/180),(camera.latitude*180/Math.PI-mid.lat)*110540);
- const visible=mode==='photo'&&distance<14000;
+ const visible=mode==='photo'&&(distance<14000||performance.now()<tramFocusUntil);
  for(const entity of tramEntities)entity.show=visible;
  if(!visible)return;
  const now=performance.now(),ambient=tramAmbientT(now);
@@ -1074,11 +1096,15 @@ async function sampleTramGround(v){
   tramGroundSampled=true;
   // Route heights are metres above local ground; sampled tile height is the
   // ellipsoidal ground height, so shift the whole reconstruction onto it.
-  const offset=Math.min(...heights);
-  if(Math.abs(offset-tramGroundOffset)>3){
+  const offset=Math.min(...heights),delta=offset-tramGroundOffset;
+  if(Math.abs(delta)>3){
    tramGroundOffset=offset;
-   for(const e of tramEntities)v.entities.remove(e);
-   tramEntities=[];tramCabins=[];tramViewer=null;installTramway(v);
+   // Translate existing entities along the ellipsoid normal; cabins follow
+   // tramGroundOffset each frame. No teardown/rebuild mid-view.
+   for(const e of tramEntities){
+     const pos=e.position?.getValue?.(v.clock.currentTime);
+     if(pos){const r=Cesium.Cartesian3.magnitude(pos);if(r>0)e.position=Cesium.Cartesian3.multiplyByScalar(pos,(r+delta)/r,new Cesium.Cartesian3());}
+   }
   }
  }catch(_){}
 }
@@ -1087,14 +1113,16 @@ function viewTramway(){
  if(palmDiveRunning)stopPalmDive();
  if(mode!=='photo'||!viewer||photoBusy){status('Enable photorealistic 3D before viewing the Roosevelt Island Tramway.');return;}
  ++cameraNavigationEpoch;++starFlightEpoch;active='manhattan';
- installTramway(viewer);showPanel(false);scheduleLiveSky(-73.959,40.759);
- tourDetailBoost=2.2;applyTileDetail();
+ installTramway(viewer);showPanel(false);
+ tramFocusUntil=performance.now()+90000;updateTramway();
+ beginPriorityFlight(14000);
+ tourDetailBoost=1.6;applyTileDetail();
  viewer.camera.flyTo({
    destination:Cesium.Cartesian3.fromDegrees(-73.9675,40.7525,360),
    orientation:{heading:.72,pitch:-.34,roll:0},
-   duration:3.5,
-   complete:()=>{sampleTramGround(viewer);setTimeout(()=>{if(!skylineTourRunning){tourDetailBoost=1;applyTileDetail();}},12000);},
-   cancel:()=>{tourDetailBoost=1;applyTileDetail();}
+   duration:2.6,
+   complete:()=>{sampleTramGround(viewer);schedulePriorityFlightEnd(5000);},
+   cancel:()=>{tourDetailBoost=1;applyTileDetail();endPriorityFlight();}
  });
  status('Roosevelt Island Tramway · cabins crossing the East River');
 }
@@ -1153,21 +1181,21 @@ async function syncFreshBuildings(){
  if(!viewer||mode!=='photo')return;
  try{
   if(!freshBuildingsTileset){
-   if(!freshBuildingsLoading)freshBuildingsLoading=Cesium.createOsmBuildingsAsync({showOutline:true});
+   if(!freshBuildingsLoading)freshBuildingsLoading=Cesium.createOsmBuildingsAsync({showOutline:false});
    const tileset=await freshBuildingsLoading;freshBuildingsLoading=null;
    freshBuildingsTileset=tileset;
-   tileset.maximumScreenSpaceError=isCapableDevice()?18:28;
-   tileset.cacheBytes=(isCapableDevice()?192:96)*1048576;
+   tileset.maximumScreenSpaceError=isCapableDevice()?24:36;
+   tileset.cacheBytes=(isCapableDevice()?96:64)*1048576;
    tileset.maximumCacheOverflowBytes=64*1048576;
-   tileset.style=new Cesium.Cesium3DTileStyle({color:{conditions:[["defined(${height}) && ${height} > 120","color('rgba(198,210,226,0.94)')"],["defined(${height}) && ${height} > 45","color('rgba(224,216,200,0.94)')"],["true","color('rgba(236,226,208,0.92)')"]]}});
+   tileset.style=new Cesium.Cesium3DTileStyle({color:{conditions:[["defined(${height}) && ${height} > 120","color('rgba(84,102,122,0.92)')"],["defined(${height}) && ${height} > 45","color('rgba(122,106,88,0.92)')"],["true","color('rgba(140,118,94,0.90)')"]]}});
    viewer.scene.primitives.add(tileset);
   }
   if(generation!==freshBuildingsGeneration)return;
-  freshBuildingsTileset.show=freshBuildingsEnabled&&freshBuildingsVisible(viewer.camera.positionCartographic.height);
+  freshBuildingsTileset.show=freshBuildingsEnabled&&!priorityFlightActive()&&freshBuildingsVisible(viewer.camera.positionCartographic.height);
   status('Fresh buildings (OSM 2026) on worldwide · newer buildings over photo tiles');
  }catch(e){freshBuildingsLoading=null;console.warn('Cesium OSM Buildings unavailable',e);status('Fresh buildings unavailable on this token/device');}
 }
-function wireFreshBuildings(v){v.camera.moveEnd.addEventListener(()=>{if(freshBuildingsTileset)freshBuildingsTileset.show=freshBuildingsEnabled&&freshBuildingsVisible(v.camera.positionCartographic.height);});}
+function wireFreshBuildings(v){v.camera.moveEnd.addEventListener(()=>{if(freshBuildingsTileset)freshBuildingsTileset.show=freshBuildingsEnabled&&!priorityFlightActive()&&freshBuildingsVisible(v.camera.positionCartographic.height);});}
 async function installFreshLandmarks(v,tileset){
  if(!v||!tileset)return;
  try{
@@ -1302,7 +1330,7 @@ $('liveSkyToggle').onclick=()=>{
  liveSkyEnabled=!liveSkyEnabled;
  $('liveSkyToggle').classList.toggle('on',liveSkyEnabled);
  $('liveSkyToggle').setAttribute('aria-checked',String(liveSkyEnabled));
- if(!liveSkyEnabled){$('weatherHud').hidden=true;clearLiveSkyVisuals();if(viewer){viewer.scene.globe.enableLighting=false;viewer.scene.fog.density=.00008;}}
+ if(!liveSkyEnabled){$('weatherHud').hidden=true;clearLiveSkyVisuals();if(viewer){viewer.scene.globe.enableLighting=false;viewer.scene.fog.enabled=false;}}
  else{liveSkyKey='';const p=viewCenter();if(p)scheduleLiveSky(p.lon,p.lat);}
 };
 $('livingCityToggle').onclick=()=>{
@@ -1415,7 +1443,8 @@ startupMicrophone();
 function wireShorelineFoam(v){
  const C=Cesium;let entities=[],ctrl=null,cacheKey='',timer=null,epoch=0;
  const clear=()=>{for(const e of entities)v.entities.remove(e);entities=[];};
- const enabled=()=>mode==='photo'&&viewLighting==='day'&&!document.hidden&&v.camera.positionCartographic.height<12000;
+ const enabled=()=>mode==='photo'&&viewLighting==='day'&&!document.hidden&&!priorityFlightActive()&&v.camera.positionCartographic.height<12000;
+ foamClear=clear;
  async function refresh(){
   if(!enabled()){clear();cacheKey='';return;}
   const c=viewCenter();if(!c||!Number.isFinite(c.lon))return;
