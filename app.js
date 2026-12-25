@@ -754,39 +754,9 @@ function weatherDescription(code){
 function fogDensityForWeather(code,cloudCover){
  let density=.00008+Math.max(0,Math.min(100,cloudCover||0))*.0000012;
  if(code===45||code===48)density=.0016;
- else if(code>=61&&code<=67)density=.00055;
- else if(code>=71&&code<=77)density=.0007;
  return density;
 }
-function precipitationKind(code){
- if((code>=51&&code<=67)||(code>=80&&code<=82)||code>=95)return 'rain';
- if((code>=71&&code<=77)||code===85||code===86)return 'snow';
- return null;
-}
 let liveSkyEnabled=true,liveSkyKey='',liveSkyFetchedAt=0,liveSkyAbort=null,liveWeather=null;
-let precipitationCollection=null,precipitationPoints=[],liveSkyCenter=null,liveSkyLastFrame=0;
-function clearLiveSkyVisuals(){
- if(precipitationCollection)precipitationCollection.removeAll();precipitationPoints=[];
-}
-function buildLiveSkyVisuals(v,center,weather){
- clearLiveSkyVisuals();liveSkyCenter=center;
- if(!precipitationCollection){precipitationCollection=new Cesium.PointPrimitiveCollection();v.scene.primitives.add(precipitationCollection);}
- const kind=precipitationKind(weather.weather_code);
- if(kind){
-   for(let i=0;i<650;i++){
-     const angle=Math.random()*Math.PI*2,radius=Math.sqrt(Math.random())*900;
-     const lon=center.lon+Math.cos(angle)*radius/(111320*Math.cos(center.lat*Math.PI/180));
-     const lat=center.lat+Math.sin(angle)*radius/110540;
-     const height=80+Math.random()*650;
-     const point=precipitationCollection.add({
-       position:Cesium.Cartesian3.fromDegrees(lon,lat,height),
-       color:kind==='snow'?Cesium.Color.WHITE.withAlpha(.9):Cesium.Color.fromCssColorString('#9fd8ff').withAlpha(.75),
-       pixelSize:kind==='snow'?3:2
-     });
-     precipitationPoints.push({point,lon,lat,height,speed:kind==='snow'?18+Math.random()*16:150+Math.random()*90});
-   }
- }
-}
 function applyLiveSkyScene(v,weather){
  v.clock.currentTime=Cesium.JulianDate.now();v.clock.shouldAnimate=true;v.clock.multiplier=1;
  if(v.scene.sun)v.scene.sun.show=true;
@@ -805,14 +775,14 @@ async function scheduleLiveSky(lon,lat){
  const ctrl=new AbortController();liveSkyAbort=ctrl;
  const params=new URLSearchParams({
    latitude:String(lat),longitude:String(lon),
-   current:'temperature_2m,apparent_temperature,is_day,precipitation,weather_code,cloud_cover,wind_speed_10m,wind_direction_10m,wind_gusts_10m',
+   current:'temperature_2m,apparent_temperature,is_day,weather_code,cloud_cover,wind_speed_10m,wind_direction_10m,wind_gusts_10m',
    daily:'sunrise,sunset',forecast_days:'1',timezone:'auto'
  });
  try{
    const response=await fetch('https://api.open-meteo.com/v1/forecast?'+params,{signal:ctrl.signal});
    if(!response.ok)throw Error('Weather unavailable');
    const data=await response.json();if(ctrl.signal.aborted||mode!=='photo'||!viewer)return;
-   liveWeather=data.current;applyLiveSkyScene(viewer,liveWeather);buildLiveSkyVisuals(viewer,{lon,lat},liveWeather);
+   liveWeather=data.current;applyLiveSkyScene(viewer,liveWeather);
    const localTime=new Intl.DateTimeFormat(undefined,{hour:'numeric',minute:'2-digit',timeZone:data.timezone}).format(new Date());
    const sunrise=data.daily?.sunrise?.[0]?.slice(11,16),sunset=data.daily?.sunset?.[0]?.slice(11,16);
    const hud=$('weatherHud');hud.hidden=false;
@@ -820,14 +790,6 @@ async function scheduleLiveSky(lon,lat){
  }catch(e){if(e.name!=='AbortError')console.warn('Live weather unavailable',e);}
 }
 function wireLiveSky(v){
- v.scene.preRender.addEventListener(()=>{
-   if(!liveSkyEnabled||mode!=='photo'||!liveWeather)return;
-   const now=performance.now(),dt=Math.min(.05,(now-liveSkyLastFrame)/1000||0);liveSkyLastFrame=now;
-   for(const drop of precipitationPoints){
-     drop.height-=drop.speed*dt;if(drop.height<5)drop.height=650+Math.random()*120;
-     drop.point.position=Cesium.Cartesian3.fromDegrees(drop.lon,drop.lat,drop.height);
-   }
- });
  v.camera.moveEnd.addEventListener(()=>{const p=viewCenter();if(p)scheduleLiveSky(p.lon,p.lat);});
 }
 const WATER_ANCHORS=[
