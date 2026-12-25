@@ -242,3 +242,8 @@ test('performance budget preload and country hierarchy',()=>{
   assert.ok(html.includes('<option>USA</option>'));
   assert.ok(html.includes('>Country</label>'));
 });
+
+test('buildStarCatalog is defined and called',()=>{
+  assert.ok(js.includes('function buildStarCatalog(){'),'buildStarCatalog function should be defined');
+  assert.ok(js.includes('buildStarCatalog();'),'buildStarCatalog should be called');
+});
