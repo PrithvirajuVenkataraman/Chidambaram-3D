@@ -570,7 +570,10 @@ function twoFingerComponents({dx,dy,zoom,angle,centreStart,totalX,totalY}){
 function configureCamera(v){
  const c=v.scene.screenSpaceCameraController,E=Cesium.CameraEventType,K=Cesium.KeyboardEventModifier;
  c.enableInputs=true;c.enableTranslate=true;c.enableRotate=true;c.enableZoom=true;c.enableTilt=true;c.enableLook=true;
- c.rotateEventTypes=E.LEFT_DRAG;
+ // One finger / left mouse drag: pan only. Rotation and tilt need two
+ // fingers on touch, or right/middle mouse drag on desktop.
+ c.translateEventTypes=E.LEFT_DRAG;
+ c.rotateEventTypes=E.RIGHT_DRAG;
  // Touch pinch/tilt are handled below so Cesium cannot apply them twice.
  c.zoomEventTypes=[];
  c.tiltEventTypes=[E.RIGHT_DRAG,E.MIDDLE_DRAG,{eventType:E.LEFT_DRAG,modifier:K.CTRL}];
@@ -644,20 +647,29 @@ function configureCamera(v){
  }
  function flushTouch(){if(touchFrame){cancelAnimationFrame(touchFrame);applyTouch();}}
  function clearTouch(){flushTouch();fingers.clear();previous=null;twoFinger=null;c.enableInputs=true;}
- canvas.addEventListener('pointerdown',e=>{
-   if(mode!=='photo')return;
+ const touchSurface=canvas.parentElement||canvas;
+ const tourOwnsTouch=()=>document.body.classList.contains('skyline-touring')||document.getElementById('palmDive')?.getAttribute('aria-pressed')==='true';
+ touchSurface.addEventListener('pointerdown',e=>{
+   if(mode!=='photo'||e.target!==canvas)return;
    if(e.pointerType!=='touch'){v.camera.cancelFlight();if(!fingers.size)c.enableInputs=true;return;}
+   if(tourOwnsTouch())return;
+   // Stop Cesium's native controller seeing touch pointers at all: its
+   // LEFT_DRAG rotate/inertia must never turn a one-finger pan into a
+   // rotation. Custom handling below is the only touch camera path.
+   e.preventDefault();e.stopPropagation();
    if(fingers.size>=2)return;
    flushTouch();v.camera.cancelFlight();c.enableInputs=false;fingers.set(e.pointerId,{x:e.clientX,y:e.clientY});previous=measure();
    if(fingers.size===2){const rect=canvas.getBoundingClientRect();twoFinger={totalX:0,totalY:0,decided:false,centreStart:startsNearCentre(previous.x-rect.left,previous.y-rect.top,rect.width,rect.height)};touchMidpoint=previous;}
-   try{canvas.setPointerCapture(e.pointerId);}catch(_){}
+   try{touchSurface.setPointerCapture(e.pointerId);}catch(_){}
  },{capture:true});
- canvas.addEventListener('pointermove',e=>{
+ touchSurface.addEventListener('pointermove',e=>{
    if(!fingers.has(e.pointerId))return;
+   e.preventDefault();e.stopPropagation();
    fingers.set(e.pointerId,{x:e.clientX,y:e.clientY});
    const now=measure(),last=previous;previous=now;touchMidpoint=now;
    if(!last||!now)return;
    if(fingers.size===1){
+     // One finger: drag/pan only — never zoom, rotate or tilt.
      panX+=now.x-last.x;panY+=now.y-last.y;
    }else{
      const dx=now.x-last.x,dy=now.y-last.y;
@@ -694,7 +706,7 @@ function configureCamera(v){
    if(!touchFrame)touchFrame=requestAnimationFrame(applyTouch);
  },{capture:true});
  function releaseTouch(e){if(!fingers.has(e.pointerId))return;flushTouch();fingers.delete(e.pointerId);previous=measure();touchMidpoint=previous;if(fingers.size<2)twoFinger=null;if(!fingers.size)c.enableInputs=true;}
- for(const event of ['pointerup','pointercancel','lostpointercapture'])canvas.addEventListener(event,releaseTouch);
+ for(const event of ['pointerup','pointercancel','lostpointercapture'])touchSurface.addEventListener(event,e=>{if(fingers.has(e.pointerId)){e.stopPropagation();releaseTouch(e);}});
  window.addEventListener('blur',clearTouch);
  document.addEventListener('visibilitychange',()=>{if(document.hidden)clearTouch();});
  // Precision trackpads emit small fractional wheel deltas; Chromium pinch

@@ -44,6 +44,13 @@ test('two-finger diagonal drag pans and only centre-start vertical drag tilts',(
   assert.ok(combined.turn<0);
   assert.ok(!js.includes("twoFinger.mode='rotate'"),'two-finger movement should not lock out pan, zoom or rotation');
   assert.ok(js.includes('pickTouchAnchor'));
+  // One finger / left drag pans only; rotation needs two fingers or right drag.
+  assert.ok(js.includes('c.translateEventTypes=E.LEFT_DRAG'));
+  assert.ok(js.includes('c.rotateEventTypes=E.RIGHT_DRAG'));
+  assert.ok(!js.includes('c.rotateEventTypes=E.LEFT_DRAG'));
+  assert.ok(js.includes('One finger: drag/pan only'));
+  assert.ok(js.includes("e.preventDefault();e.stopPropagation();"),'touch pointers must not reach Cesium native rotate/inertia');
+  assert.ok(html.includes('One finger: drag to pan'));
 });
 test('helicopter binocular zoom and official music embed are wired',()=>{
   const start=js.indexOf('function binocularRange');
