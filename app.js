@@ -1138,7 +1138,7 @@ async function syncFreshBuildings(){
    tileset.maximumScreenSpaceError=isCapableDevice()?18:28;
    tileset.cacheBytes=(isCapableDevice()?192:96)*1048576;
    tileset.maximumCacheOverflowBytes=64*1048576;
-   tileset.style=new Cesium.Cesium3DTileStyle({color:{conditions:[["${height} > 120","color('rgba(198,210,226,0.94)')"],["${height} > 45","color('rgba(224,216,200,0.94)')"],["true","color('rgba(236,226,208,0.92)')"]]}});
+   tileset.style=new Cesium.Cesium3DTileStyle({color:{conditions:[["defined(${height}) && ${height} > 120","color('rgba(198,210,226,0.94)')"],["defined(${height}) && ${height} > 45","color('rgba(224,216,200,0.94)')"],["true","color('rgba(236,226,208,0.92)')"]]}});
    viewer.scene.primitives.add(tileset);
   }
   if(generation!==freshBuildingsGeneration)return;
