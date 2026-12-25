@@ -13,6 +13,10 @@ test('dragging relaxes tile detail and culls stale requests',()=>{
     const stationary=streamingPolicy({sse},false,0,0,{effectiveType:'4g'});
     assert.equal(stationary.sse,sse);
     assert.equal(stationary.delay,0);
+    const capable=streamingPolicy({sse},true,0,0,{effectiveType:'4g'},1,true);
+    assert.ok(capable.sse<=Math.max(8,sse*1.25));
+    assert.equal(capable.delay,0.12);
+    assert.equal(capable.preload,true);
     const binocular=streamingPolicy({sse},true,0,0,{effectiveType:'4g'},2.6);
     assert.ok(binocular.sse<stationary.sse);
     assert.equal(binocular.cull,false);
@@ -153,4 +157,22 @@ test('blue-hour night bundle',()=>{
   assert.ok(js.includes('#0a1836'));
   assert.ok(js.includes('fog.minimumBrightness=viewLighting'));
   assert.ok(js.includes("pixelSize:7"));
+});
+
+test('capable devices start HD with guarded adaptive ramp',()=>{
+  const start=js.indexOf('function deviceCapability');
+  const end=js.indexOf('function isCapableDevice',start);
+  assert.ok(start>=0&&end>start);
+  const deviceCapability=vm.runInNewContext(js.slice(start,end)+';deviceCapability');
+  assert.equal(deviceCapability(6,undefined,false,false),true);
+  assert.equal(deviceCapability(4,undefined,false,true),true);
+  assert.equal(deviceCapability(8,4,false,false),false);
+  assert.equal(deviceCapability(8,8,true,false),false);
+  assert.ok(js.includes("return isCapableDevice()?'hd'"));
+  assert.ok(js.includes("effectiveQuality=qualityChoice==='auto'?initialQuality():qualityChoice"));
+  assert.ok(!js.includes("if(qualityChoice==='auto'){effectiveQuality='performance';adaptiveRenderer.reset();}"));
+  assert.ok(js.includes('photoWarming?Math.max(16,p.sse)'));
+  assert.ok(js.includes('isCapableDevice()?12000000:8000000'));
+  assert.ok(js.includes('if(slow>=3)'));
+  assert.ok(js.includes('else if(fast>=2'));
 });
