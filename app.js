@@ -1124,26 +1124,26 @@ function circlePositions(lon,lat,radius){
  return Cesium.Cartesian3.fromDegreesArray(positions);
 }
 
-let freshBuildingsEnabled=false,freshBuildingsTileset=null,freshBuildingsLoading=null,freshBuildingsGeneration=0;
-function freshBuildingsVisible(height){return Number.isFinite(height)&&height<9000;}
+let freshBuildingsEnabled=true,freshBuildingsTileset=null,freshBuildingsLoading=null,freshBuildingsGeneration=0;
+function freshBuildingsVisible(height){return Number.isFinite(height)&&height<14000;}
 async function syncFreshBuildings(){
  const generation=++freshBuildingsGeneration;
  if(!freshBuildingsEnabled){if(freshBuildingsTileset)freshBuildingsTileset.show=false;return;}
  if(!viewer||mode!=='photo')return;
  try{
   if(!freshBuildingsTileset){
-   if(!freshBuildingsLoading)freshBuildingsLoading=Cesium.createOsmBuildingsAsync({showOutline:false});
+   if(!freshBuildingsLoading)freshBuildingsLoading=Cesium.createOsmBuildingsAsync({showOutline:true});
    const tileset=await freshBuildingsLoading;freshBuildingsLoading=null;
    freshBuildingsTileset=tileset;
    tileset.maximumScreenSpaceError=isCapableDevice()?18:28;
    tileset.cacheBytes=(isCapableDevice()?192:96)*1048576;
    tileset.maximumCacheOverflowBytes=64*1048576;
-   tileset.style=new Cesium.Cesium3DTileStyle({color:"color('rgba(216,205,188,0.52)')"});
+   tileset.style=new Cesium.Cesium3DTileStyle({color:{conditions:[["${height} > 120","color('rgba(198,210,226,0.94)')"],["${height} > 45","color('rgba(224,216,200,0.94)')"],["true","color('rgba(236,226,208,0.92)')"]]}});
    viewer.scene.primitives.add(tileset);
   }
   if(generation!==freshBuildingsGeneration)return;
   freshBuildingsTileset.show=freshBuildingsEnabled&&freshBuildingsVisible(viewer.camera.positionCartographic.height);
-  status('Fresh buildings (OSM 2026) on · translucent footprints may overlap photo tiles');
+  status('Fresh buildings (OSM 2026) on worldwide · newer buildings over photo tiles');
  }catch(e){freshBuildingsLoading=null;console.warn('Cesium OSM Buildings unavailable',e);status('Fresh buildings unavailable on this token/device');}
 }
 function wireFreshBuildings(v){v.camera.moveEnd.addEventListener(()=>{if(freshBuildingsTileset)freshBuildingsTileset.show=freshBuildingsEnabled&&freshBuildingsVisible(v.camera.positionCartographic.height);});}

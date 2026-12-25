@@ -177,12 +177,14 @@ test('capable devices start HD with guarded adaptive ramp',()=>{
   assert.ok(js.includes('else if(fast>=2'));
 });
 
-test('fresh OSM buildings layer is opt-in and distance limited',()=>{
+test('fresh OSM buildings layer is default on worldwide and distance limited',()=>{
   assert.ok(js.includes('Cesium.createOsmBuildingsAsync'));
-  assert.ok(js.includes('let freshBuildingsEnabled=false'));
-  assert.ok(js.includes('height<9000'));
-  assert.ok(js.includes('rgba(216,205,188,0.52)'));
+  assert.ok(js.includes('let freshBuildingsEnabled=true'));
+  assert.ok(js.includes('height<14000'));
+  assert.ok(js.includes('rgba(236,226,208,0.92)'));
   assert.ok(html.includes('id="freshBuildingsToggle"'));
   assert.ok(html.includes('Fresh buildings (OSM 2026)'));
-  assert.ok(html.includes('Cesium OSM Buildings'));
+  assert.ok(html.includes('On by default worldwide'));
+  assert.ok(html.includes('class="toggle on" id="freshBuildingsToggle"'));
+  assert.ok(html.includes('aria-checked="true" aria-label="Toggle fresh OSM buildings"'));
 });
