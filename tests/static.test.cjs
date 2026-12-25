@@ -188,3 +188,14 @@ test('fresh OSM buildings layer is default on worldwide and distance limited',()
   assert.ok(html.includes('class="toggle on" id="freshBuildingsToggle"'));
   assert.ok(html.includes('aria-checked="true" aria-label="Toggle fresh OSM buildings"'));
 });
+
+test('refresh rate matches display (ProMotion tolerant)',()=>{
+  assert.ok(js.includes('windows.length>=3'));
+  assert.ok(js.includes('samples[Math.floor(samples.length*.1)]'));
+  assert.ok(js.includes("frameTarget=refreshCap;if(viewer)viewer.targetFrameRate"));
+  assert.ok(js.includes("'Display '+(measuredHz?"));
+  assert.ok(js.includes("addEventListener('visibilitychange',()=>{if(!document.hidden)probeRefresh();})"));
+  const start=js.indexOf('function refreshTier');const end=js.indexOf('\nfunction probeRefresh',start);
+  const refreshTier=vm.runInNewContext('const frameRates=[30,60,90,120,144,165,180,240,360,480];'+js.slice(start,end)+';refreshTier');
+  assert.equal(refreshTier(120),120);assert.equal(refreshTier(60),60);assert.equal(refreshTier(90),90);
+});
