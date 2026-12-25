@@ -949,6 +949,7 @@ function wireLivingCity(v){
    }
  });
 }
+let tramGroundOffset=0,tramGroundSampled=false;
 const TRAM_ROUTE=[
  {name:'Manhattan station · East 60th St & Second Ave',lon:-73.96435,lat:40.76095,height:34},
  {name:'York Avenue tower',lon:-73.95865,lat:40.75975,height:84},
@@ -974,7 +975,7 @@ function tramPointAt(t){
      return {
        lon:a.lon+(b.lon-a.lon)*local,
        lat:a.lat+(b.lat-a.lat)*local,
-       height:a.height+(b.height-a.height)*local-sag,
+       height:tramGroundOffset+a.height+(b.height-a.height)*local-sag,
        heading:Math.atan2((b.lon-a.lon)*Math.cos(a.lat*Math.PI/180),b.lat-a.lat)
      };
    }
@@ -992,52 +993,52 @@ function tramOffset(point,along,side,up){
 }
 function tramBox(v,dimensions,color,outline){
  const entity=v.entities.add({
-   position:Cesium.Cartesian3.fromDegrees(TRAM_ROUTE[0].lon,TRAM_ROUTE[0].lat,TRAM_ROUTE[0].height),
+   position:Cesium.Cartesian3.fromDegrees(TRAM_ROUTE[0].lon,TRAM_ROUTE[0].lat,tramGroundOffset+TRAM_ROUTE[0].height),
    box:{dimensions:new Cesium.Cartesian3(...dimensions),material:color,outline:!!outline,outlineColor:Cesium.Color.fromCssColorString('#5b1118')}
  });
  tramEntities.push(entity);return entity;
 }
 function installTramway(v){
  if(tramViewer===v)return;tramViewer=v;
- const cableMaterial=Cesium.Color.fromCssColorString('#20262b');
+ const cableMaterial=Cesium.Color.fromCssColorString('#111827');
  for(const side of [-4.2,4.2]){
    const positions=[];
    for(let i=0;i<=80;i++){
      const p=tramOffset(tramPointAt(i/80),0,side,0);
      positions.push(Cesium.Cartesian3.fromDegrees(p.lon,p.lat,p.height));
    }
-   tramEntities.push(v.entities.add({polyline:{positions,width:2,material:cableMaterial}}));
+   tramEntities.push(v.entities.add({polyline:{positions,width:3,material:cableMaterial}}));
  }
  for(const tower of TRAM_ROUTE.slice(1,3)){
-   const ground=tower.height-76;
+   const ground=tramGroundOffset+tower.height-76;
    for(const [dx,dy] of [[-5,-5],[5,-5],[-5,5],[5,5]]){
      tramEntities.push(v.entities.add({
-       position:Cesium.Cartesian3.fromDegrees(tower.lon+dx/(111320*Math.cos(tower.lat*Math.PI/180)),tower.lat+dy/110540,(tower.height+ground)/2),
-       cylinder:{length:tower.height-ground,topRadius:.55,bottomRadius:.8,material:Cesium.Color.fromCssColorString('#6b7280')}
+       position:Cesium.Cartesian3.fromDegrees(tower.lon+dx/(111320*Math.cos(tower.lat*Math.PI/180)),tower.lat+dy/110540,(tramGroundOffset+tower.height+ground)/2),
+       cylinder:{length:tramGroundOffset+tower.height-ground,topRadius:.55,bottomRadius:.8,material:Cesium.Color.fromCssColorString('#6b7280')}
      }));
    }
    tramEntities.push(v.entities.add({
-     position:Cesium.Cartesian3.fromDegrees(tower.lon,tower.lat,tower.height-2),
+     position:Cesium.Cartesian3.fromDegrees(tower.lon,tower.lat,tramGroundOffset+tower.height-2),
      box:{dimensions:new Cesium.Cartesian3(13,2,2),material:Cesium.Color.fromCssColorString('#4b5563')}
    }));
  }
  for(const station of [TRAM_ROUTE[0],TRAM_ROUTE[3]]){
    tramEntities.push(v.entities.add({
-     position:Cesium.Cartesian3.fromDegrees(station.lon,station.lat,station.height-8),
-     box:{dimensions:new Cesium.Cartesian3(22,15,13),material:Cesium.Color.fromCssColorString('#dbeafe').withAlpha(.72),outline:true,outlineColor:Cesium.Color.fromCssColorString('#991b1b')},
+     position:Cesium.Cartesian3.fromDegrees(station.lon,station.lat,tramGroundOffset+station.height-8),
+     box:{dimensions:new Cesium.Cartesian3(22,15,13),material:Cesium.Color.fromCssColorString('#dbeafe').withAlpha(.45),outline:true,outlineColor:Cesium.Color.fromCssColorString('#991b1b')},
      label:{text:station.name,font:'600 12px system-ui,sans-serif',fillColor:Cesium.Color.WHITE,outlineColor:Cesium.Color.BLACK,outlineWidth:3,style:Cesium.LabelStyle.FILL_AND_OUTLINE,verticalOrigin:Cesium.VerticalOrigin.BOTTOM,pixelOffset:new Cesium.Cartesian2(0,-42),distanceDisplayCondition:new Cesium.DistanceDisplayCondition(0,7000)}
    }));
    tramEntities.push(v.entities.add({
-     position:Cesium.Cartesian3.fromDegrees(station.lon,station.lat,station.height-1),
+     position:Cesium.Cartesian3.fromDegrees(station.lon,station.lat,tramGroundOffset+station.height-1),
      box:{dimensions:new Cesium.Cartesian3(24,17,2),material:Cesium.Color.fromCssColorString('#991b1b')}
    }));
  }
  for(let cabinIndex=0;cabinIndex<2;cabinIndex++){
    const parts=[
-     {entity:tramBox(v,[7,3.9,1.1],Cesium.Color.fromCssColorString('#c81e2b'),true),along:0,up:-6.1},
-     {entity:tramBox(v,[6.8,3.75,1.55],Cesium.Color.fromCssColorString('#172554').withAlpha(.92)),along:0,up:-4.75},
-     {entity:tramBox(v,[7,3.9,.75],Cesium.Color.fromCssColorString('#e5e7eb')),along:0,up:-3.65},
-     {entity:tramBox(v,[5.8,2.8,.55],Cesium.Color.fromCssColorString('#7f1d1d')),along:0,up:-6.95},
+     {entity:tramBox(v,[8.6,4.6,1.3],Cesium.Color.fromCssColorString('#c81e2b'),true),along:0,up:-6.1},
+     {entity:tramBox(v,[8.4,4.45,1.8],Cesium.Color.fromCssColorString('#172554').withAlpha(.92)),along:0,up:-4.75},
+     {entity:tramBox(v,[8.6,4.6,.9],Cesium.Color.fromCssColorString('#e5e7eb')),along:0,up:-3.65},
+     {entity:tramBox(v,[7,3.4,.65],Cesium.Color.fromCssColorString('#7f1d1d')),along:0,up:-6.95},
      {entity:tramBox(v,[.35,.35,3.4],Cesium.Color.fromCssColorString('#374151')),along:-1.8,up:-1.7},
      {entity:tramBox(v,[.35,.35,3.4],Cesium.Color.fromCssColorString('#374151')),along:1.8,up:-1.7},
      {entity:tramBox(v,[4.6,.55,.55],Cesium.Color.fromCssColorString('#1f2937')),along:0,up:-.15}
@@ -1059,11 +1060,11 @@ function updateTramway(){
  const camera=tramViewer.camera.positionCartographic;
  const mid=TRAM_ROUTE[1];
  const distance=Math.hypot((camera.longitude*180/Math.PI-mid.lon)*111320*Math.cos(mid.lat*Math.PI/180),(camera.latitude*180/Math.PI-mid.lat)*110540);
- const visible=mode==='photo'&&distance<9000;
+ const visible=mode==='photo'&&distance<14000;
  for(const entity of tramEntities)entity.show=visible;
  if(!visible)return;
  const now=performance.now(),ambient=tramAmbientT(now);
- const positions=[ambient,1-ambient];
+ const clampT=t=>Math.max(.025,Math.min(.975,t));const positions=[clampT(ambient),clampT(1-ambient)];
  tramCabins.forEach((cabin,index)=>{
    const point=tramPointAt(positions[index]);
    const sway=Math.sin(now/1400+index*2.1)*.012;
@@ -1079,6 +1080,23 @@ function updateTramway(){
    }
  });
 }
+async function sampleTramGround(v){
+ if(tramGroundSampled||!v.scene.sampleHeightSupported)return;
+ try{
+  const points=await v.scene.sampleHeightMostDetailed(TRAM_ROUTE.map(p=>Cesium.Cartographic.fromDegrees(p.lon,p.lat)),tramEntities);
+  const heights=(points||[]).map(p=>p?.height).filter(Number.isFinite);
+  if(!heights.length)return;
+  tramGroundSampled=true;
+  // Route heights are metres above local ground; sampled tile height is the
+  // ellipsoidal ground height, so shift the whole reconstruction onto it.
+  const offset=Math.min(...heights);
+  if(Math.abs(offset-tramGroundOffset)>3){
+   tramGroundOffset=offset;
+   for(const e of tramEntities)v.entities.remove(e);
+   tramEntities=[];tramCabins=[];tramViewer=null;installTramway(v);
+  }
+ }catch(_){}
+}
 function viewTramway(){
  if(skylineTourRunning)stopSkylineTour();
  if(palmDiveRunning)stopPalmDive();
@@ -1087,10 +1105,10 @@ function viewTramway(){
  installTramway(viewer);showPanel(false);scheduleLiveSky(-73.959,40.759);
  tourDetailBoost=2.2;applyTileDetail();
  viewer.camera.flyTo({
-   destination:Cesium.Cartesian3.fromDegrees(-73.972,40.752,520),
-   orientation:{heading:.95,pitch:-.38,roll:0},
+   destination:Cesium.Cartesian3.fromDegrees(-73.9675,40.7525,360),
+   orientation:{heading:.72,pitch:-.34,roll:0},
    duration:3.5,
-   complete:()=>setTimeout(()=>{if(!skylineTourRunning){tourDetailBoost=1;applyTileDetail();}},9000),
+   complete:()=>{sampleTramGround(viewer);setTimeout(()=>{if(!skylineTourRunning){tourDetailBoost=1;applyTileDetail();}},12000);},
    cancel:()=>{tourDetailBoost=1;applyTileDetail();}
  });
  status('Roosevelt Island Tramway · cabins crossing the East River');

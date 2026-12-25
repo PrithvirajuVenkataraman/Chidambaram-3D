@@ -109,7 +109,7 @@ test('Roosevelt Island Tramway route and ambient cabins are modelled',()=>{
   const start=js.indexOf('const TRAM_ROUTE');
   const end=js.indexOf('\nlet tramViewer',start);
   assert.ok(start>=0&&end>start,'tramway helpers should be present');
-  const helpers=vm.runInNewContext(js.slice(start,end)+';({TRAM_ROUTE,tramPointAt,tramDistanceMeters})');
+  const helpers=vm.runInNewContext('let tramGroundOffset=0;'+js.slice(start,end)+';({TRAM_ROUTE,tramPointAt,tramDistanceMeters})');
   assert.equal(helpers.TRAM_ROUTE.length,4);
   assert.ok(helpers.tramDistanceMeters()>880&&helpers.tramDistanceMeters()<1020);
   const startPoint=helpers.tramPointAt(0),mid=helpers.tramPointAt(.5),endPoint=helpers.tramPointAt(1);
@@ -118,7 +118,7 @@ test('Roosevelt Island Tramway route and ambient cabins are modelled',()=>{
   assert.ok(!html.includes('id="tramHud"'));
   assert.ok(!js.includes('startTramTour'));
   assert.ok(js.includes('viewTramway'));
-  assert.ok(js.includes('tramAmbientT'));
+  assert.ok(js.includes('tramAmbientT'));assert.ok(js.includes('sampleTramGround'));assert.ok(js.includes('distance<14000'));
   assert.ok(js.includes('tourDetailBoost=2.2'));
 });
 test('photorealistic Cesium ion is the only visible mode',()=>{
