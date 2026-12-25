@@ -227,3 +227,18 @@ test('India destinations removed, fresh buildings worldwide kept',()=>{
   assert.ok(!js.includes("bangalore:'bengaluru'")&&!js.includes("newdelhi:'delhi'"),'no India search aliases');
   assert.ok(js.includes('createOsmBuildingsAsync'),'fresh buildings layer kept worldwide');
 });
+
+test('performance budget preload and country hierarchy',()=>{
+  assert.ok(js.includes('function tileBudget()'));
+  assert.ok(js.includes('tileBudgetPressure++'),'fresh buildings lighten first under FPS pressure');
+  assert.ok(js.includes('tileBudgetPressure--'),'fresh buildings restore first');
+  assert.ok(js.includes('preloadAncestors=true')&&js.includes('preloadSiblings=true'),'neighbour preload');
+  assert.ok(js.includes('beginPriorityFlight(8000)'),'destination-first priority flight');
+  assert.ok(js.includes('const catalogHierarchy={'));
+  assert.ok(js.includes("USA:{'East Coast / New York'"));
+  assert.ok(js.includes('Midwest:catalogGroups.Midwest'),'Midwest inside USA');
+  assert.ok(js.includes('section.append(catalogNodes.skyline,catalogNodes.tram)'),'tram+helicopter under USA East Coast / New York');
+  assert.ok(js.includes('countrySection.append(catalogNodes.stargaze)'),'Stargazing inside USA');
+  assert.ok(html.includes('<option>USA</option>'));
+  assert.ok(html.includes('>Country</label>'));
+});

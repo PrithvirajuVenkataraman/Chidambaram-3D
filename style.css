@@ -152,3 +152,5 @@ body.skyline-touring .destination-dock,body.skyline-touring .location-pill{visib
 #weatherHud b{font-size:12px}
 body.skyline-touring #weatherHud{display:none}
 @media(max-width:640px){#weatherHud{left:8px;top:calc(var(--header-height,76px) + 8px);max-width:calc(100% - 76px);font-size:10px}}
+
+.country-group{margin-bottom:10px}.country-group>.region-group{margin:8px}.country-group>summary{font-size:14px}
