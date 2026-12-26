@@ -14,9 +14,9 @@ test('dragging relaxes tile detail and culls stale requests',()=>{
     assert.equal(stationary.sse,sse);
     assert.equal(stationary.delay,0);
     const capable=streamingPolicy({sse},true,0,0,{effectiveType:'4g'},1,true);
-    assert.ok(capable.sse<=Math.max(8,sse*1.25));
+    assert.ok(capable.sse>=Math.max(12,sse*2.5),'dragging must relax detail enough to stay smooth');
     assert.equal(capable.delay,0.12);
-    assert.equal(capable.preload,true);
+    assert.equal(capable.preload,false,'flight preload must not compete while dragging');
     const binocular=streamingPolicy({sse},true,0,0,{effectiveType:'4g'},2.6);
     assert.ok(binocular.sse<stationary.sse);
     assert.equal(binocular.cull,true,'stale requests culled during detail boost');
@@ -164,13 +164,24 @@ test('coastal waves enabled, distance-scaled, no cloud billboards',()=>{
   assert.ok(js.includes('material.uniforms.strength'));
   assert.ok(!js.includes('cloudBillboards'));
 });
-test('blue-hour night bundle',()=>{
-  assert.ok(js.includes('Blue-hour ambient'));
-  assert.ok(js.includes("vec3(.50,.58,.82)"));
-  assert.ok(js.includes('windowColor'));
-  assert.ok(js.includes('#0a1836'));
+test('Day only lighting, no Night or Stars Map, Stargazing destination kept',()=>{
+  assert.ok(html.includes('data-lighting="day"'),'Day option present');
+  assert.ok(!html.includes('data-lighting="night3d"'),'no Night option');
+  assert.ok(!html.includes('data-lighting="stargaze"'),'no Stars Map option');
+  assert.ok(!html.includes('STAR MAP')&&!html.includes('3D Night'));
+  assert.ok(!js.includes('night3d')&&!js.includes('simulatedNightShader'),'night simulation removed end to end');
+  assert.ok(html.includes('id="stargaze"')&&html.includes('Stargazing'),'Stargazing destination kept');
+  assert.ok(js.includes('buildStarCatalog();'),'stargazing catalog kept');
   assert.ok(js.includes('fog.enabled=false'));assert.ok(!js.includes('fog.minimumBrightness'));
-  assert.ok(js.includes("pixelSize:7"));
+});
+test('always starts Downtown Los Angeles and drag has no GPU pick',()=>{
+  assert.ok(js.includes("const START_PLACE='downtown'"));
+  assert.ok(js.includes('active=START_PLACE'));
+  assert.ok(js.includes('setStartupCamera(viewer);wirePhotoLabels'),'camera set to Downtown LA before tiles load, not Cesium default elsewhere');
+  assert.ok(js.includes("if(automatic&&!recovery){active=START_PLACE;viewLighting='day';"),'fresh startup forces Downtown LA + Day');
+  assert.ok(!js.includes('scene.pickPosition'),'no GPU depth readback in drag/wheel input path');
+  assert.ok(js.includes('cachedAnchor'),'touch anchor cached per gesture');
+  assert.ok(!js.includes('photoWarming?30:frameTarget'),'warming must not cap drag at 30 FPS');
 });
 
 test('capable devices start HD with guarded adaptive ramp',()=>{
