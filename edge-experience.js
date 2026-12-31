@@ -112,8 +112,8 @@
   // Window lights emerge during golden hour, independently of sky exposure.
   const windows=mode==='night'?1:mode==='day'?0:1-smoothstep(-8,5,elevation);
   return {darkness,warm:mode==='sunset'?1:warm,windows,
-   skyBrightness:-.62*darkness,skySaturation:-.28*darkness,
-   skyHue:-.018*warm};
+   skyBrightness:darkness?-.62*darkness:0,skySaturation:darkness?-.28*darkness:0,
+   skyHue:warm?-.018*warm:0};
  }
  // Generate restrained light candidates from public mapped lamps, then fill
  // sparse areas with approximate evenly spaced road lights. No private data.

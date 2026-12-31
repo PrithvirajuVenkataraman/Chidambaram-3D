@@ -6,6 +6,10 @@ test('Edge is discoverable and gives a useful message when photo 3D is unavailab
  await page.route('**/api/cesium-config',r=>r.fulfill({status:503,body:'unavailable'}));
  await page.route(url=>['https:','http:'].includes(url.protocol)&&url.origin!==new URL(baseURL).origin,r=>r.abort());
  await page.goto('/',{waitUntil:'domcontentloaded'});
+ // Finish automatic config retries and dismiss the setup dialog before searching.
+ await expect(page.locator('#modalStatus')).toContainText('No Cesium ion token',{timeout:20000});
+ await page.locator('#modalClose').click();
+ await expect(page.locator('#modalBackdrop')).toBeHidden();
  await page.locator('#openPanel').click();
  await page.locator('#search').fill('Edge NYC');
  await expect(page.locator('#searchResults').getByRole('button',{name:'Edge NYC experience',exact:true})).toBeVisible();
