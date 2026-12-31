@@ -17,7 +17,7 @@ const START_PLACE='downtown'; // AerialView always starts in Downtown Los Angele
 let map,viewer,tiles,mode='map',active=START_PLACE,tilted=true,ready=false;
 let edgeSession=null;
 function edgeActive(){return !!edgeSession;}
-function edgeDark(){return edgeSession?edgeSession.dark>.45:!!(liveWeather&&liveWeather.is_day===0);}
+function edgeDark(){return edgeSession?edgeSession.windows>.20:!!(liveWeather&&liveWeather.is_day===0);}
 
 const featuredLandmarks=[["queenmary","Queen Mary",-118.1901,33.7527],["aquarium","Aquarium of the Pacific",-118.1964,33.7621],["pyramid","Walter Pyramid",-118.1164,33.7875],["garden","Earl Burns Miller Japanese Garden",-118.1221,33.7858],["lbcivic","Long Beach Civic Center",-118.1991,33.7682],["lbcc","Long Beach Convention Center",-118.1876,33.7646],["shoreline","Shoreline Village",-118.1893,33.7597],["lbairport","Long Beach Airport",-118.1517,33.8177],["molaa","Museum of Latin American Art",-118.1784,33.7724],["rancholos","Rancho Los Alamitos",-118.1056,33.7778],["disneyhall","Walt Disney Concert Hall",-118.2491,34.0553],["broad","The Broad",-118.25,34.0544],["cityhall","Los Angeles City Hall",-118.243,34.0537],["unionstation","Union Station",-118.2365,34.0562],["crypto","Crypto.com Arena",-118.2673,34.043],["dodger","Dodger Stadium",-118.24,34.0739],["getty","Getty Center",-118.4741,34.078],["hollywoodsign","Hollywood Sign",-118.3215,34.1341],["lacma","Los Angeles County Museum of Art",-118.3592,34.0639],["smthird","Third Street Promenade",-118.4974,34.0164],["smplace","Santa Monica Place",-118.4944,34.0137],["uciarts","UCI Claire Trevor School of the Arts",-117.8428,33.649],["aldrich","Aldrich Park",-117.8427,33.6461],["greatpark","Great Park",-117.7259,33.6852],["irvinestation","Irvine Transportation Center",-117.7322,33.6569],["rosebowl","Rose Bowl Stadium",-118.1676,34.1613],["sofi","SoFi Stadium",-118.339,33.9535]];
 for(const [key,name,lon,lat] of featuredLandmarks)places[key]=[name,lon,lat,17];
@@ -842,8 +842,40 @@ function clearLivingCity(){
  if(livingPoints)livingPoints.removeAll();
  livingActors=[];streetlightPoints=[];trafficLightPoints=[];
 }
+async function loadEdgeStreetlights(center,session,ctrl){
+ const scene=viewer.scene;
+ if(!scene.sampleHeightSupported||typeof scene.sampleHeight!=='function')return;
+ const located=center.lat.toFixed(5)+','+center.lon.toFixed(5);
+ const query='[out:json][timeout:8];node(around:2200,'+located+')[highway=street_lamp];out 180;way(around:2200,'+located+')[highway~"^(primary|secondary|tertiary|residential)$"];out geom 60;';
+ try{
+  const response=await fetch('https://overpass-api.de/api/interpreter',{method:'POST',body:new URLSearchParams({data:query}),signal:ctrl.signal});
+  if(!response.ok)throw Error('Streetlight data unavailable');
+  const data=await response.json(),candidates=AtlasEdge.streetlightCandidates(data.elements),ground=AtlasEdge.DECK.fallbackHeight-AtlasEdge.DECK.aboveStreet;
+  let cursor=0;
+  // Sample only resident road surfaces, at most one per animation frame,
+  // never block initial streaming or walking, and never force tile downloads.
+  const populate=()=>{
+   if(ctrl.signal.aborted||edgeSession!==session||!livingCityEnabled||!livingPoints||cursor>=candidates.length)return;
+   if(session.moving||session.loading||session.windows<=.20){requestAnimationFrame(populate);return;}
+   const p=candidates[cursor++];
+   try{
+    const height=scene.sampleHeight(Cesium.Cartographic.fromDegrees(p.lon,p.lat));
+    if(Number.isFinite(height)&&Math.abs(height-ground)<32){
+     const point=livingPoints.add({position:Cesium.Cartesian3.fromDegrees(p.lon,p.lat,height+5.5),
+      color:Cesium.Color.fromCssColorString('#ffd69a').withAlpha(.84),pixelSize:2.5,
+      scaleByDistance:new Cesium.NearFarScalar(400,1.15,6500,.45),
+      translucencyByDistance:new Cesium.NearFarScalar(400,1,9000,.18),show:edgeDark()});
+     streetlightPoints.push(point);scene.requestRender();
+    }
+   }catch(_){}
+   if(cursor<candidates.length)requestAnimationFrame(populate);
+  };
+  requestAnimationFrame(populate);
+ }catch(e){if(e.name!=='AbortError')console.warn('Edge streetlights unavailable',e);}
+}
 async function loadStreetlights(center){
  livingCityAbort?.abort();const ctrl=new AbortController();livingCityAbort=ctrl;
+ if(edgeSession)return loadEdgeStreetlights(center,edgeSession,ctrl);
  const query='[out:json][timeout:8];way(around:1300,'+center.lat.toFixed(5)+','+center.lon.toFixed(5)+')[highway~"^(motorway|trunk|primary|secondary|tertiary|residential)$"];out geom 180;';
  try{
    const response=await fetch('https://overpass-api.de/api/interpreter',{method:'POST',body:new URLSearchParams({data:query}),signal:ctrl.signal});
@@ -1772,7 +1804,7 @@ function startEdgeExperience(){
  clearRoads();clearLivingCity();if(photoLabels)photoLabels.show=false;if(freshBuildingsTileset)freshBuildingsTileset.show=false;
  const priorActive=active;active='manhattan';
  const ui={hud:$('edgeHud'),joystick:$('edgeJoystick'),knob:$('edgeKnob'),time:$('edgeTime'),hint:$('edgeHint'),loading:$('edgeLoading'),exit:$('edgeExit'),reset:$('edgeReset'),motion:$('edgeMotion'),lighting:[...document.querySelectorAll('[data-edge-lighting]')]};
- const session=new AtlasEdge.Experience({viewer,tiles,C:Cesium,ui,onExit:stopEdgeExperience,onStreamChange:()=>{applyTileDetail();if(edgeSession&&!edgeSession.loading&&!edgeSession.moving&&edgeSession.dark>.45&&!edgeSession.lightsStarted&&livingCityEnabled){edgeSession.lightsStarted=true;livingCityKey='';buildLivingCity(viewer,{lon:AtlasEdge.DECK.lon,lat:AtlasEdge.DECK.lat,range:3500});}},onWarning:message=>{ui.hint.textContent=message;}});
+ const session=new AtlasEdge.Experience({viewer,tiles,C:Cesium,ui,onExit:stopEdgeExperience,onStreamChange:()=>{applyTileDetail();if(edgeSession&&!edgeSession.loading&&!edgeSession.moving&&edgeSession.windows>.20&&!edgeSession.lightsStarted&&livingCityEnabled){edgeSession.lightsStarted=true;livingCityKey='';buildLivingCity(viewer,{lon:AtlasEdge.DECK.lon,lat:AtlasEdge.DECK.lat,range:3500});}},onWarning:message=>{ui.hint.textContent=message;}});
  session.priorLighting=priorLighting;session.priorActive=priorActive;
  edgeSession=session;
  $('edgeExperience').setAttribute('aria-pressed','true');
@@ -1785,7 +1817,7 @@ function startEdgeExperience(){
  }catch(e){console.warn('Edge experience unavailable',e);stopEdgeExperience();showPanel(true);showEdgeNotice('The 3D deck could not start on this device. Try again.');}
 }
 function stopEdgeExperience(){
- const session=edgeSession;if(!session)return;edgeSession=null;
+ const session=edgeSession;if(!session)return;edgeSession=null;livingCityAbort?.abort();
  session.destroy();document.body.classList.remove('edge-walking');
  $('edgeExperience').setAttribute('aria-pressed','false');
  active=session.priorActive;viewLighting=session.priorLighting;applyGraphics();

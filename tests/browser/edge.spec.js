@@ -40,7 +40,7 @@ test('Edge joystick, keyboard, looking, time controls and exit restore camera st
   const camera={positionWC:previous,heading:.4,pitch:-.8,roll:0,transform:C.Matrix4.IDENTITY,frustum:new Frustum(),
    cancelFlight(){},lookAtTransform(){},setView({destination,orientation}){this.positionWC=destination;Object.assign(this,orientation);}};
   const entities=new Set(),scene={canvas,sampleHeightSupported:false,screenSpaceCameraController:{enableInputs:true},
-   skyAtmosphere:{show:false},skyBox:{show:true},sun:{show:true},moon:{show:false},fog:{enabled:false},backgroundColor:new Color('day'),requestRender(){}};
+   skyAtmosphere:{show:false,brightnessShift:.1,saturationShift:.2,hueShift:.03},skyBox:{show:true},sun:{show:true},moon:{show:false},fog:{enabled:false},backgroundColor:new Color('day'),requestRender(){}};
   const originalShader={},tiles={customShader:originalShader,tilesLoaded:false,isDestroyed:()=>false};
   const viewer={camera,scene,clock:{currentTime:new Date(),shouldAnimate:true,multiplier:1},isDestroyed:()=>false,entities:{add:o=>(entities.add(o),o),remove:o=>entities.delete(o)}};
   const ui={hud:$('edgeHud'),joystick:$('edgeJoystick'),knob:$('edgeKnob'),time:$('edgeTime'),hint:$('edgeHint'),loading:$('edgeLoading'),exit:$('edgeExit'),reset:$('edgeReset'),motion:$('edgeMotion'),lighting:[...document.querySelectorAll('[data-edge-lighting]')]};
@@ -83,14 +83,17 @@ test('Edge joystick, keyboard, looking, time controls and exit restore camera st
  await page.getByRole('button',{name:'Night',exact:true}).click();
  await expect(page.locator('#edgeTime')).toContainText('Night');
  expect(await page.evaluate(()=>window.edgeTest.tiles.customShader.uniforms.u_darkness)).toBe(1);
+ expect(await page.evaluate(()=>({windows:window.edgeTest.tiles.customShader.uniforms.u_windows,sky:window.edgeTest.viewer.scene.skyAtmosphere.brightnessShift}))).toEqual({windows:1,sky:-.62});
  await page.getByRole('button',{name:'Day',exact:true}).click();
  expect(await page.evaluate(()=>window.edgeTest.tiles.customShader===window.edgeTest.originalShader)).toBe(true);
+ expect(await page.evaluate(()=>window.edgeTest.viewer.scene.skyAtmosphere.brightnessShift)).toBe(0);
  await page.getByRole('button',{name:'Sunset',exact:true}).click();
  await expect(page.locator('#edgeTime')).toContainText('Sunset');
  await page.getByRole('button',{name:'Reset view'}).click();
  expect(await page.evaluate(()=>window.edgeTest.edge.position)).toEqual(start);
  await page.getByRole('button',{name:'Exit',exact:true}).click();
  await expect(page.locator('#edgeHud')).toBeHidden();
+ expect(await page.evaluate(()=>window.edgeTest.viewer.scene.skyAtmosphere.brightnessShift)).toBe(.1);
  expect(await page.evaluate(()=>{const t=window.edgeTest;return t.viewer.scene.screenSpaceCameraController.enableInputs&&t.tiles.customShader===t.originalShader&&t.entities.size===0&&t.viewer.camera.positionWC.x===t.previous.x;})).toBe(true);
  expect(errors).toEqual([]);
 });
