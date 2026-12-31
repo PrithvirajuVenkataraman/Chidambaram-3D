@@ -258,3 +258,62 @@ test('buildStarCatalog is defined and called',()=>{
   assert.ok(js.includes('function buildStarCatalog(){'),'buildStarCatalog function should be defined');
   assert.ok(js.includes('buildStarCatalog();'),'buildStarCatalog should be called');
 });
+
+
+const edge=require('../edge-experience.js');
+test('Edge walking is bounded, heading-relative and frame-rate independent',()=>{
+  assert.ok(edge.contains(edge.DECK.start));
+  assert.equal(edge.DECK.aboveStreet,335);
+  const first=edge.walk(edge.DECK.start,0,0,1,.1);
+  assert.ok(first.y>edge.DECK.start.y);
+  const east=edge.walk(edge.DECK.start,Math.PI/2,0,1,.1);
+  assert.ok(east.x>edge.DECK.start.x);
+  assert.ok(Math.abs(east.y-edge.DECK.start.y)<1e-9);
+  const diagonal=edge.walk(edge.DECK.start,0,1,1,.1);
+  assert.ok(Math.hypot(diagonal.x-edge.DECK.start.x,diagonal.y-edge.DECK.start.y)<=.2200001);
+  for(const heading of [0,Math.PI/2,Math.PI,Math.PI*1.5,2.28]){
+    let p={...edge.DECK.start};
+    for(let i=0;i<500;i++){p=edge.walk(p,heading,0,1,.05);assert.ok(edge.contains(p),'inside virtual railing');}
+    assert.ok(Math.hypot(p.x-edge.DECK.start.x,p.y-edge.DECK.start.y)>4,'can reach deck boundary');
+  }
+  assert.ok(edge.contains(edge.bound({x:1e6,y:-1e6})));
+  assert.deepEqual(edge.bound({x:NaN,y:0}),edge.DECK.start);
+  assert.deepEqual(edge.joystick(0,-400,50),{right:0,forward:1});
+  assert.ok(Math.abs(edge.look(0,0,0,1000).pitch+1.54)<1e-9);
+  const path=steps=>{let p={...edge.DECK.start};for(let i=0;i<steps;i++)p=edge.walk(p,2.28,0,1,1/steps);return p;};
+  assert.ok(Math.hypot(path(30).x-path(60).x,path(30).y-path(60).y)<1e-9);
+});
+test('Edge height calibration rejects implausible and inconsistent samples',()=>{
+  assert.equal(edge.calibratedHeight([NaN,900,-20]),edge.DECK.fallbackHeight);
+  assert.equal(edge.calibratedHeight([291,344,310]),edge.DECK.fallbackHeight);
+  assert.equal(edge.calibratedHeight([314,315,316]),315.3);
+});
+test('Edge lighting presets and live local solar state',()=>{
+  const noon=new Date('2026-06-21T17:00:00Z'),midnight=new Date('2026-06-21T05:00:00Z');
+  assert.ok(edge.solarElevation(noon)>60);
+  assert.ok(edge.solarElevation(midnight)<-20);
+  assert.equal(edge.lightSettings('local',noon).darkness,0);
+  assert.equal(edge.lightSettings('local',midnight).darkness,1);
+  assert.equal(edge.lightSettings('day',midnight).darkness,0);
+  assert.equal(edge.lightSettings('night',noon).darkness,1);
+  for(const date of [noon,new Date('2026-12-21T18:00:00Z')]){
+    const light=edge.lightSettings('sunset',date);
+    assert.ok(Math.abs(light.elevation-2)<2);
+    assert.equal(light.warm,1);
+  }
+});
+test('Edge experience navigation and lighting are isolated from global day-only settings',()=>{
+  const module=fs.readFileSync('edge-experience.js','utf8');
+  new vm.Script(module);
+  for(const id of ['edgeExperience','edgeHud','edgeJoystick','edgeKnob','edgeTime','edgeExit','edgeReset','edgeMotion','edgeHint'])assert.ok(html.includes('id="'+id+'"'));
+  for(const mode of edge.MODES)assert.ok(html.includes('data-edge-lighting="'+mode+'"'));
+  assert.ok(html.indexOf('src="./edge-experience.js')<html.indexOf('src="./app.js'));
+  assert.ok(js.includes('section.append(catalogNodes.edge)'));
+  assert.ok(js.includes('if(edgeActive()){stopEdgeExperience();return;}'));
+  assert.ok(js.includes("if(edgeActive())return;const picked=v.scene.pick"));
+  assert.ok(module.includes('tiles.customShader=saved.shader'));
+  assert.ok(module.includes('screenSpaceCameraController.enableInputs=saved.inputs'));
+  assert.ok(module.includes('createCityLightingShader'));
+  assert.ok(module.includes('dFdx(eye)'));
+  assert.ok(module.includes('distanceFade'));
+});

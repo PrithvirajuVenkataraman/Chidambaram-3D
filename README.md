@@ -81,3 +81,13 @@ Cesium, Google Maps Platform, MapLibre, OpenFreeMap, OpenStreetMap contributors,
 ## Author
 
 [Prithviraju Venkataraman](https://github.com/PrithvirajuVenkataraman)
+
+## Edge NYC walking experience
+
+Open **Destinations → USA → East Coast / New York → Edge NYC experience**, or search for "Edge NYC". Photorealistic 3D must already be available through the existing Cesium ion configuration; there is no new API, key or paid service. The camera starts on a virtual triangular deck at about 335 m above street level. Use the on-screen joystick or WASD / arrow keys to walk, and drag the map to look in any direction. Walking stays inside the deck. On supported phones, Motion view requests orientation permission; it is optional. Reset returns to the starting point and Exit (or Escape) returns to your previous map view.
+
+Local lighting follows an approximate solar calculation for New York. Day, Sunset, and Night are manual previews. A reusable Cesium custom shader dims the original photo textures and adds a stable procedural facade-window pattern. Existing streets and streetlight data can contribute to the night scene. Lights are illustrative, not live or separately captured nighttime textures. Day mode restores the provider's original textures. The existing global day-only and stargazing controls are unchanged.
+
+The deck overlay uses original approximate geometry based on public descriptions of the outdoor triangular platform. It samples the existing photo-tile surface when available and falls back to an estimated ellipsoid height. It is **not** a surveyed replica or a live digital twin. The glass-floor overlay is transparent but the provider's original mesh may already have opaque geometry underneath it. Nearby buildings can block some directions from a real observation deck, and imagery coverage, capture date, and rendering quality depend on the tile provider and device.
+
+Reference: [Edge NYC visit information](https://www.edgenyc.com/visit/) (height and outdoor features), [OpenStreetMap viewpoint](https://www.openstreetmap.org/node/9765434817) (approximate location), [Cesium custom shader guide](https://github.com/CesiumGS/cesium/blob/main/Documentation/CustomShaderGuide/README.md).
