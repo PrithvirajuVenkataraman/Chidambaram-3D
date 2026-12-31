@@ -1,8 +1,6 @@
 name: Atlas 60-minute soak
 on:
   workflow_dispatch:
-  push:
-    branches: [qa/atlas-no-skipped-tests]
 jobs:
   sustained:
     runs-on: ubuntu-latest

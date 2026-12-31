@@ -45,7 +45,7 @@ test('mouse or touch drag pans the actual Cesium camera without rotation',async(
   const get=()=>page.evaluate(()=>{const c=window.testViewer.camera;return {x:c.positionWC.x,y:c.positionWC.y,z:c.positionWC.z,heading:c.heading,pitch:c.pitch}});
   const before=await get();await drag(page,canvas,isMobile);
   await expect.poll(async()=>{const p=await get();return Math.hypot(p.x-before.x,p.y-before.y,p.z-before.z)}).toBeGreaterThan(10);
-  const after=await get();expect(Math.abs(after.heading-before.heading)).toBeLessThan(.01);expect(Math.abs(after.pitch-before.pitch)).toBeLessThan(.01);
+  const after=await get();expect(Math.abs(Math.atan2(Math.sin(after.heading-before.heading),Math.cos(after.heading-before.heading)))).toBeLessThan(.01);expect(Math.abs(after.pitch-before.pitch)).toBeLessThan(.01);
   expect(await page.evaluate(()=>window.testViewer.scene.screenSpaceCameraController.enableInputs)).toBe(true);
  }
 });
