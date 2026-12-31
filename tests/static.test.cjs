@@ -336,3 +336,20 @@ test('Edge refinements prioritize coarse loading, smooth controls and unobstruct
  assert.ok(js.includes('AtlasEdge.streamingProfile'));
  assert.ok(html.includes('id="edgeLoading"'));
 });
+
+test('Edge night profile follows solar elevation with natural twilight and stable light candidates',()=>{
+ const full=edge.lightingProfile(-18),day=edge.lightingProfile(30),sunset=edge.lightingProfile(2),blue=edge.lightingProfile(-5);
+ assert.equal(day.darkness,0);assert.equal(day.windows,0);
+ assert.ok(sunset.darkness>0&&sunset.darkness<blue.darkness);
+ assert.ok(sunset.warm>blue.warm&&full.windows===1&&full.darkness===1);
+ assert.ok(blue.windows>sunset.windows&&full.skyBrightness<blue.skyBrightness);
+ assert.equal(edge.lightingProfile(-30,'day').windows,0);
+ const nodes=[{type:'node',lon:-74,lat:40.75,tags:{highway:'street_lamp'}},{type:'node',lon:-74,lat:40.75,tags:{highway:'street_lamp'}},{type:'way',geometry:[{lon:-74,lat:40.75},{lon:-73.995,lat:40.75}]}];
+ const candidates=edge.streetlightCandidates(nodes,5);
+ assert.equal(candidates.length,5);assert.deepEqual(candidates[0],{lon:-74,lat:40.75});
+ assert.equal(new Set(candidates.map(p=>p.lon+':'+p.lat)).size,5);
+ assert.deepEqual(edge.streetlightCandidates([{type:'node',lon:NaN,lat:0,tags:{highway:'street_lamp'}}]),[]);
+ const shader=fs.readFileSync('edge-experience.js','utf8');
+ assert.ok(shader.includes('u_windows')&&shader.includes('fwidth(grid)')&&shader.includes('density*u_windows*.39'));
+ assert.ok(js.includes('loadEdgeStreetlights')&&js.includes('session.moving||session.loading||session.windows<=.20'));
+});
