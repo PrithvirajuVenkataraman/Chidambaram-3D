@@ -18,7 +18,10 @@ jobs:
           node-version: '26.15.1'
       - run: npm install
       - run: npx playwright install --with-deps
-      - run: npm run test:browser
+      - run: xvfb-run -a npm run test:browser
+        env:
+          ATLAS_SOFTWARE_GL: '1'
+          LIBGL_ALWAYS_SOFTWARE: '1'
       - uses: actions/upload-artifact@v7.0.2
         if: always()
         with:

@@ -6,8 +6,7 @@ const source=createCityLightingShader({
  UniformType:{FLOAT:0,VEC3:1},LightingModel:{UNLIT:0}
 },[0,0,0]).fragmentShaderText;
 
-test('Edge GLSL compiles and darkens real pixels on a WebGL2 renderer',async({page,browserName})=>{
- test.skip(browserName!=='chromium','Software WebGL validation uses Chromium.');
+test('Edge GLSL compiles and darkens real pixels on a WebGL2 renderer',async({page})=>{
  const result=await page.evaluate(source=>{
   const canvas=document.createElement('canvas');canvas.width=32;canvas.height=32;
   const gl=canvas.getContext('webgl2',{preserveDrawingBuffer:true,antialias:false});
@@ -35,7 +34,7 @@ test('Edge GLSL compiles and darkens real pixels on a WebGL2 renderer',async({pa
   const draw=dark=>{gl.uniform1f(gl.getUniformLocation(program,'u_darkness'),dark);gl.uniform1f(gl.getUniformLocation(program,'u_windows'),dark);gl.uniform1f(gl.getUniformLocation(program,'u_warmth'),0);gl.drawArrays(gl.TRIANGLES,0,3);const pixel=new Uint8Array(4);gl.readPixels(16,16,1,1,gl.RGBA,gl.UNSIGNED_BYTE,pixel);return [...pixel];};
   return {supported:true,day:draw(0),night:draw(1),error:gl.getError()};
  },source);
- test.skip(!result.supported,'WebGL2 context unavailable on this runner');
+ expect(result.supported,'This browser must initialize a WebGL2 context').toBe(true);
  expect(result.error).toBe(0);
  expect(result.day[0]).toBeGreaterThan(135);
  expect(result.night[0]).toBeLessThan(result.day[0]/2);

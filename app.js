@@ -578,7 +578,7 @@ function configureCamera(v){
  const canvas=v.scene.canvas;
  canvas.style.touchAction='none';
  canvas.addEventListener('contextmenu',e=>e.preventDefault());
- // Touch gestures are handled separately from desktop mouse controls.
+ // Primary mouse and touch pans share the same frame-coalesced camera path.
  const fingers=new Map();let touchFrame=0,panX=0,panY=0,zoomDelta=0,tiltDelta=0,turnDelta=0,previous=null,twoFinger=null,touchMidpoint=null;
  const measure=()=>{const [a,b]=[...fingers.values()];return b?{x:(a.x+b.x)/2,y:(a.y+b.y)/2,d:Math.max(8,Math.hypot(b.x-a.x,b.y-a.y)),angle:Math.atan2(b.y-a.y,b.x-a.x)}:a?{x:a.x,y:a.y}:null;};
  let cachedAnchor=null,cachedAnchorAt=null;
@@ -650,9 +650,10 @@ function configureCamera(v){
  const tourOwnsTouch=()=>document.body.classList.contains('skyline-touring')||document.getElementById('palmDive')?.getAttribute('aria-pressed')==='true';
  touchSurface.addEventListener('pointerdown',e=>{
    if(mode!=='photo'||edgeActive()||e.target!==canvas)return;
-   if(e.pointerType!=='touch'){v.camera.cancelFlight();if(!fingers.size)c.enableInputs=true;return;}
+   const primaryMouse=e.pointerType==='mouse'&&e.button===0&&!e.ctrlKey&&!e.shiftKey&&!e.altKey&&!e.metaKey;
+   if(e.pointerType!=='touch'&&!primaryMouse){v.camera.cancelFlight();if(!fingers.size)c.enableInputs=true;return;}
    if(tourOwnsTouch())return;
-   // Stop Cesium's native controller seeing touch pointers at all: its
+   // Stop Cesium's native controller seeing pan pointers at all: its
    // LEFT_DRAG rotate/inertia must never turn a one-finger pan into a
    // rotation. Custom handling below is the only touch camera path.
    e.preventDefault();e.stopPropagation();

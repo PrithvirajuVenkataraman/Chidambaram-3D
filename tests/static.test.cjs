@@ -353,3 +353,8 @@ test('Edge night profile follows solar elevation with natural twilight and stabl
  assert.ok(shader.includes('u_windows')&&shader.includes('fwidth(grid)')&&shader.includes('density*u_windows*.39'));
  assert.ok(js.includes('loadEdgeStreetlights')&&js.includes('session.moving||session.loading||session.windows<=.20'));
 });
+
+test('primary desktop pointers use the coalesced pan path without overriding modified mouse controls',()=>{
+ assert.ok(js.includes("const primaryMouse=e.pointerType==='mouse'&&e.button===0&&!e.ctrlKey&&!e.shiftKey&&!e.altKey&&!e.metaKey"));
+ assert.ok(js.includes("if(e.pointerType!=='touch'&&!primaryMouse)"));
+});
