@@ -13,7 +13,7 @@ async function createOfflineCamera(page,baseURL){
  await page.setContent('<style>html,body,#viewport{width:100%;height:100%;margin:0;overflow:hidden}</style><div id="viewport"></div><div id="locationPill"></div>');
  await page.addScriptTag({content:'window.CESIUM_BASE_URL="/node_modules/cesium/Build/Cesium/";'});
  await page.addScriptTag({url:new URL('/node_modules/cesium/Build/Cesium/Cesium.js',baseURL).href});
- await page.addScriptTag({content:`const mode='photo',edgeActive=()=>false,$=id=>document.getElementById(id); \n${navigation}\nwindow.testViewer=new Cesium.Viewer('viewport',{baseLayer:false,baseLayerPicker:false,animation:false,timeline:false,geocoder:false,homeButton:false,sceneModePicker:false,navigationHelpButton:false,infoBox:false,selectionIndicator:false,fullscreenButton:false});configureCamera(window.testViewer);window.testViewer.camera.setView({destination:Cesium.Cartesian3.fromDegrees(-118.25,34.05,18000),orientation:{heading:0,pitch:-1.25,roll:0}});`});
+ await page.addScriptTag({content:`const mode='photo',edgeActive=()=>false,busActive=()=>false,$=id=>document.getElementById(id); \n${navigation}\nwindow.testViewer=new Cesium.Viewer('viewport',{baseLayer:false,baseLayerPicker:false,animation:false,timeline:false,geocoder:false,homeButton:false,sceneModePicker:false,navigationHelpButton:false,infoBox:false,selectionIndicator:false,fullscreenButton:false});configureCamera(window.testViewer);window.testViewer.camera.setView({destination:Cesium.Cartesian3.fromDegrees(-118.25,34.05,18000),orientation:{heading:0,pitch:-1.25,roll:0}});`});
  await expect(page.locator('#viewport canvas')).toBeVisible();
  return page.locator('#viewport canvas').first();
 }

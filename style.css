@@ -185,3 +185,17 @@ body.edge-walking #atlasShell .destination-dock,body.edge-walking #atlasShell .t
 .edge-actions small{font-size:11px;line-height:1.35;color:#c1d2da}
 @media(max-width:540px){.edge-bottom{left:max(12px,env(safe-area-inset-left));right:max(12px,env(safe-area-inset-right));gap:8px}#edgeJoystick{width:94px;height:94px}#edgeKnob{width:34px;height:34px}.edge-actions{padding:7px;gap:5px;max-width:230px}.edge-secondary{gap:2px}#edgeHud button{padding:6px 7px;font-size:11px}.edge-actions small{font-size:10px}.edge-place{padding:9px 11px}.edge-top{left:12px;right:12px}}
 @media(max-height:440px){#edgeJoystick{width:82px;height:82px}#edgeKnob{width:29px;height:29px}.edge-bottom{bottom:calc(12px + env(safe-area-inset-bottom))}.edge-place{padding:7px 10px}.edge-top{top:6px}.edge-actions{padding:6px}.edge-actions #edgeHint{display:none}#edgeLoading{top:80px}}
+
+/* Upper-deck sightseeing controls. Keep the scene unobstructed. */
+body.bus-touring #atlasShell .destination-dock,body.bus-touring #atlasShell .tools,body.bus-touring #atlasShell .location-pill,body.bus-touring #weatherHud,body.bus-touring #atlasShell .topbar{visibility:hidden;pointer-events:none}
+body.bus-touring #cesium canvas{touch-action:none;cursor:grab}
+#busHud[hidden]{display:none}#busHud{position:absolute;inset:0;z-index:26;pointer-events:none;color:#f1f6f8;font:500 13px system-ui,sans-serif}
+.bus-header{position:absolute;top:max(14px,env(safe-area-inset-top));left:14px;right:14px;display:flex;justify-content:space-between;align-items:start;gap:8px}
+.bus-card{display:grid;gap:6px;padding:12px 14px;background:#0c161ef2;border:1px solid #b5cdd73b;border-radius:12px;box-shadow:0 4px 16px #0003;pointer-events:auto}
+.bus-card strong{font-size:19px;letter-spacing:-.025em}.bus-card small{color:#c1d2da;line-height:1.4;font-size:11px}.bus-card a{color:#c1d2da}
+.bus-controls{position:absolute;bottom:calc(26px + env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);width:min(450px,calc(100% - 24px));box-sizing:border-box}
+.bus-progress{display:flex;justify-content:space-between;gap:8px;font-size:12px}.bus-controls progress{width:100%;height:5px;accent-color:#a0d5df}
+.bus-buttons{display:flex;flex-wrap:wrap;gap:5px;align-items:center}.bus-buttons label{display:flex;gap:3px;align-items:center;font-size:11px}
+#busHud button,#busHud select{min-height:44px;pointer-events:auto;background:#12232e;color:#e7edf1;border:1px solid #a0b9c34d;border-radius:7px;padding:7px 10px;font:600 12px system-ui,sans-serif;touch-action:manipulation}#busHud button:disabled{opacity:.45}#busHud button:focus-visible,#busHud select:focus-visible{outline:2px solid #a0d5df}
+.bus-tour-list{display:grid;gap:5px;padding:8px}.bus-tour-list .destination{display:grid;gap:3px;text-align:left;width:100%}.bus-tour-list .destination span{font-size:11px;color:#a9cdd7;font-weight:400}#busNotice{color:#f9d39b}
+@media(max-width:540px){.bus-card{padding:9px 10px}.bus-controls{bottom:calc(18px + env(safe-area-inset-bottom))}.bus-header{left:12px;right:12px}.bus-buttons{gap:3px}#busHud button,#busHud select{padding:6px 7px;font-size:11px}}
