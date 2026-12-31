@@ -199,9 +199,8 @@
      if(Math.hypot(p.x-this.position.x,p.y-this.position.y)>.0001){this.position=p;changed=true;}
     }
     if(this.loading&&this.tiles.tilesLoaded&&now-this.startedAt>300){this.updateLoading(false);}
-    else if(this.loading&&now-this.startedAt>3500){this.updateLoading(false,true);}
-    else if(!this.loading&&this.ui.loading&&!this.ui.loading.hidden&&this.tiles.tilesLoaded)this.ui.loading.hidden=true;
-    // The provider's in-view tiles may still refine after an initial timeout.
+    else if(this.loading&&now-this.startedAt>3500&&!this.slowLoading){this.slowLoading=true;if(this.ui.loading)this.ui.loading.textContent='Skyline detail is still loading…';}
+    // Keep the initial streaming profile until the visible tiles are ready.
     // Never force a most-detailed query or block the joystick on tile loading.
     if(!this.sampled&&!this.moving&&!this.loading&&this.tiles.tilesLoaded){this.sampled=true;this.calibrate();}
     if(Math.abs(this.targetHeight-this.height)>.02){
@@ -220,9 +219,9 @@
    this.viewer.camera.setView({destination:this.world(this.position,DECK.eyeHeight),orientation:{heading:this.heading,pitch:this.pitch,roll:0}});
    this.viewer.scene.requestRender();
   }
-  updateLoading(loading,slow=false){
-   this.loading=loading;
-   if(this.ui.loading){this.ui.loading.hidden=!loading&&!slow;this.ui.loading.textContent=slow?'Skyline detail is still loading…':'Loading skyline…';}
+  updateLoading(loading){
+   this.loading=loading;this.slowLoading=false;
+   if(this.ui.loading){this.ui.loading.hidden=!loading;this.ui.loading.textContent='Loading skyline…';}
    this.onStreamChange?.();
   }
   calibrate(){

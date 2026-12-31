@@ -53,6 +53,9 @@ test('Edge joystick, keyboard, looking, time controls and exit restore camera st
  await expect(page.locator('#edgeHud')).toBeVisible();
  await expect(page.locator('#edgeHint')).toContainText('Walk with');
  await expect(page.locator('#edgeLoading')).toBeVisible();
+ await page.evaluate(()=>{window.edgeTest.edge.startedAt=performance.now()-3800;});
+ await expect(page.locator('#edgeLoading')).toHaveText('Skyline detail is still loading…');
+ expect(await page.evaluate(()=>window.edgeTest.edge.loading)).toBe(true);
  await page.evaluate(()=>{window.edgeTest.tiles.tilesLoaded=true;});
  await expect(page.locator('#edgeLoading')).toBeHidden();
  expect(await page.evaluate(()=>({height:AtlasEdge.DECK.eyeHeight,count:window.edgeTest.entities.size}))).toEqual({height:2.05,count:0});
