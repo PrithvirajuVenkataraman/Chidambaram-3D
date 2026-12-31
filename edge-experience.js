@@ -215,7 +215,9 @@
     for(let n=0;n<count;n++){
      const p={x:a.x+(b.x-a.x)*n/count,y:a.y+(b.y-a.y)*n/count},
       q={x:a.x+(b.x-a.x)*(n+1)/count,y:a.y+(b.y-a.y)*(n+1)/count};
-     this.add({polygon:{hierarchy:new C.PolygonHierarchy([this.world(p),this.world(q),this.world(q,2.7),this.world(p,2.7)]),perPositionHeight:true,material:new C.Color(.53,.78,.88,.16)}});
+     const base=[this.world(p),this.world(q)];
+     const bottom=base.map(point=>C.Cartographic.fromCartesian(point).height);
+     this.add({wall:{positions:base,minimumHeights:bottom,maximumHeights:bottom.map(h=>h+2.7),material:new C.Color(.53,.78,.88,.16)}});
      this.add({polyline:{positions:[this.world(p),this.world(p,2.7)],width:1,material:new C.Color(.72,.88,.94,.55)}});
     }
    }
@@ -259,15 +261,17 @@
     this.stick=joystick(e.clientX-rect.left-rect.width/2,e.clientY-rect.top-rect.height/2,r);
     ui.knob.style.transform='translate(calc(-50% + '+this.stick.right*r+'px), calc(-50% + '+(-this.stick.forward*r)+'px))';
    };
-   on(ui.joystick,'pointerdown',e=>{if(stickId!==null)return;e.preventDefault();stickId=e.pointerId;ui.joystick.setPointerCapture(e.pointerId);updateStick(e);});
-   on(ui.joystick,'pointermove',e=>{if(e.pointerId===stickId)updateStick(e);});
+   on(ui.joystick,'pointerdown',e=>{if(stickId!==null)return;e.preventDefault();stickId=e.pointerId;updateStick(e);try{ui.joystick.setPointerCapture(e.pointerId);}catch(_){}});
+   on(window,'pointermove',e=>{if(e.pointerId===stickId){e.preventDefault();updateStick(e);}},{capture:true,passive:false});
    const releaseStick=e=>{if(e.pointerId!==stickId)return;stickId=null;this.stick={right:0,forward:0};ui.knob.style.transform='translate(-50%, -50%)';};
-   for(const event of ['pointerup','pointercancel','lostpointercapture'])on(ui.joystick,event,releaseStick);
+   for(const event of ['pointerup','pointercancel'])on(window,event,releaseStick,{capture:true});
+   on(ui.joystick,'lostpointercapture',releaseStick);
    const canvas=v.scene.canvas;
-   on(canvas,'pointerdown',e=>{if(lookId!==null||(e.pointerType==='mouse'&&e.button!==0))return;e.preventDefault();lookId=e.pointerId;lastX=e.clientX;lastY=e.clientY;canvas.setPointerCapture(e.pointerId);},{capture:true});
-   on(canvas,'pointermove',e=>{if(e.pointerId!==lookId)return;e.preventDefault();Object.assign(this,look(this.heading,this.pitch,e.clientX-lastX,e.clientY-lastY));lastX=e.clientX;lastY=e.clientY;this.setCamera();},{capture:true});
+   on(canvas,'pointerdown',e=>{if(lookId!==null||(e.pointerType==='mouse'&&e.button!==0))return;e.preventDefault();lookId=e.pointerId;lastX=e.clientX;lastY=e.clientY;try{canvas.setPointerCapture(e.pointerId);}catch(_){}},{capture:true});
+   on(window,'pointermove',e=>{if(e.pointerId!==lookId)return;e.preventDefault();Object.assign(this,look(this.heading,this.pitch,e.clientX-lastX,e.clientY-lastY));lastX=e.clientX;lastY=e.clientY;this.setCamera();},{capture:true,passive:false});
    const releaseLook=e=>{if(e.pointerId===lookId)lookId=null;};
-   for(const event of ['pointerup','pointercancel','lostpointercapture'])on(canvas,event,releaseLook);
+   for(const event of ['pointerup','pointercancel'])on(window,event,releaseLook,{capture:true});
+   on(canvas,'lostpointercapture',releaseLook);
    on(canvas,'wheel',e=>e.preventDefault(),{passive:false,capture:true});
    on(window,'keydown',e=>{
     if(e.key==='Escape'){e.preventDefault();this.onExit();return;}
