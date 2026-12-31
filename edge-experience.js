@@ -8,7 +8,7 @@
  const DECK=Object.freeze({
   lon:-74.00067,lat:40.75395,aboveStreet:335,
   // Approximate ellipsoid height (street elevation and vertical datum differ).
-  fallbackHeight:312,eyeHeight:1.65,speed:2.2,heading:2.28,
+  fallbackHeight:312,eyeHeight:2.05,speed:2.2,heading:2.28,
   vertices:Object.freeze([Object.freeze({x:-18,y:8}),Object.freeze({x:13,y:15}),Object.freeze({x:12,y:-12})]),
   start:Object.freeze({x:-3,y:7})
  });
@@ -16,7 +16,7 @@
  const clamp=(n,a,b)=>Math.min(b,Math.max(a,n));
  const radians=d=>d*Math.PI/180;
  const center={x:DECK.vertices.reduce((s,p)=>s+p.x,0)/3,y:DECK.vertices.reduce((s,p)=>s+p.y,0)/3};
- // Inset to keep the eye position away from the glass railing.
+ // Invisible boundary keeps movement within the approximate deck footprint.
  const WALKABLE=DECK.vertices.map(p=>({x:center.x+(p.x-center.x)*.89,y:center.y+(p.y-center.y)*.89}));
  function contains(p,vertices=WALKABLE){
   let positive=false,negative=false;
@@ -47,8 +47,23 @@
   return {heading:((heading+dx*.0035)%(Math.PI*2)+Math.PI*2)%(Math.PI*2),pitch:clamp(pitch-dy*.0035,-1.54,1.25)};
  }
  function joystick(dx,dy,radius){
-  const magnitude=Math.hypot(dx,dy),scale=1/Math.max(radius,magnitude,1);
-  return {right:dx*scale,forward:-dy*scale};
+  const magnitude=Math.hypot(dx,dy),r=Math.max(1,radius),dead=r*.075;
+  if(magnitude<=dead)return {right:0,forward:0};
+  const power=clamp((magnitude-dead)/(r-dead),0,1);
+  return {right:dx/magnitude*power,forward:-dy/magnitude*power};
+ }
+ function approach(current,target,dt,tau){
+  return target+(current-target)*Math.exp(-clamp(dt,0,.1)/tau);
+ }
+ function smoothAngle(current,target,dt){
+  const difference=Math.atan2(Math.sin(target-current),Math.cos(target-current));
+  return current+difference*(1-Math.exp(-clamp(dt,0,.1)/.055));
+ }
+ function streamingProfile(g,moving,loading,constrained=false){
+  // Coarse coverage first, then refine. Slow deck motion does not cancel the
+  // skyline tiles already queued in the visible frustum.
+  const target=loading?Math.max(g.sse,20):moving?Math.max(g.sse,12):Math.max(g.sse,6);
+  return {sse:constrained?Math.max(target,16):target,delay:0,cull:false,cullMultiplier:60,preload:!constrained};
  }
  function calibratedHeight(values){
   const valid=values.filter(h=>Number.isFinite(h)&&h>=285&&h<=345).sort((a,b)=>a-b);
@@ -141,10 +156,10 @@
  }
 
  class Experience{
-  constructor({viewer,tiles,C,ui,onExit,onWarning}){
-   Object.assign(this,{viewer,tiles,C,ui,onExit,onWarning});
+  constructor({viewer,tiles,C,ui,onExit,onWarning,onStreamChange}){
+   Object.assign(this,{viewer,tiles,C,ui,onExit,onWarning,onStreamChange});
    this.position={...DECK.start};this.heading=DECK.heading;this.pitch=-.12;this.height=DECK.fallbackHeight;
-   this.keys=new Set();this.stick={right:0,forward:0};this.entities=[];this.mode='local';
+   this.keys=new Set();this.stick={right:0,forward:0};this.velocity={right:0,forward:0};this.lookHeading=this.heading;this.lookPitch=this.pitch;this.mode='local';this.loading=true;this.moving=false;this.sampled=false;this.targetHeight=this.height;
    this.abort=new AbortController();this.frame=0;this.closed=false;this.lightAt=0;
   }
   start(){
@@ -154,21 +169,45 @@
     shader:tiles.customShader,clock:C.JulianDate.clone(v.clock.currentTime),animate:v.clock.shouldAnimate,multiplier:v.clock.multiplier,
     sky:s.skyAtmosphere?.show,skyBox:s.skyBox?.show,sun:s.sun?.show,moon:s.moon?.show,fog:s.fog.enabled,background:C.Color.clone(s.backgroundColor)};
    v.camera.cancelFlight();v.camera.lookAtTransform(C.Matrix4.IDENTITY);c.enableInputs=false;
-   if(v.camera.frustum instanceof C.PerspectiveFrustum)v.camera.frustum.fov=C.Math.toRadians(72);
+   if(v.camera.frustum instanceof C.PerspectiveFrustum)v.camera.frustum.fov=C.Math.toRadians(78);
    this.reframe();this.setCamera();
-   this.ui.hud.hidden=false;this.ui.hint.textContent='Aligning virtual deck with the 3D map…';
+   this.ui.hud.hidden=false;this.ui.hint.textContent='Walk with the joystick. Drag to look around.';
+   this.startedAt=performance.now();this.updateLoading(true);
    this.bind();this.setLighting('local');
-   this.calibrate();
    let last=0;
    const tick=now=>{
     if(this.closed)return;
     if(v.isDestroyed()){this.onExit();return;}
     if(document.hidden){last=0;this.frame=requestAnimationFrame(tick);return;}
-    c.enableInputs=false;
-    const dt=last?(now-last)/1000:0;last=now;
-    const right=this.stick.right+Number(this.keys.has('d')||this.keys.has('arrowright'))-Number(this.keys.has('a')||this.keys.has('arrowleft'));
-    const forward=this.stick.forward+Number(this.keys.has('w')||this.keys.has('arrowup'))-Number(this.keys.has('s')||this.keys.has('arrowdown'));
-    if(right||forward){this.position=walk(this.position,this.heading,right,forward,dt);this.setCamera();}
+    const dt=last?clamp((now-last)/1000,0,.1):0;last=now;
+    let right=this.stick.right+Number(this.keys.has('d')||this.keys.has('arrowright'))-Number(this.keys.has('a')||this.keys.has('arrowleft'));
+    let forward=this.stick.forward+Number(this.keys.has('w')||this.keys.has('arrowup'))-Number(this.keys.has('s')||this.keys.has('arrowdown'));
+    const magnitude=Math.max(1,Math.hypot(right,forward));right/=magnitude;forward/=magnitude;
+    const requested=Math.hypot(right,forward)>.001;
+    const tau=requested?.085:.038;
+    this.velocity.right=approach(this.velocity.right,right,dt,tau);
+    this.velocity.forward=approach(this.velocity.forward,forward,dt,tau);
+    if(!requested&&Math.hypot(this.velocity.right,this.velocity.forward)<.005)this.velocity={right:0,forward:0};
+    const nextHeading=smoothAngle(this.heading,this.lookHeading,dt),nextPitch=approach(this.pitch,this.lookPitch,dt,.055);
+    const turning=Math.abs(Math.atan2(Math.sin(this.lookHeading-this.heading),Math.cos(this.lookHeading-this.heading)))>.001||Math.abs(this.lookPitch-this.pitch)>.001;
+    const moving=requested||turning||Math.hypot(this.velocity.right,this.velocity.forward)>.005;
+    if(moving!==this.moving){this.moving=moving;this.onStreamChange?.();}
+    let changed=false;
+    if(turning){this.heading=nextHeading;this.pitch=nextPitch;changed=true;}
+    if(this.velocity.right||this.velocity.forward){
+     const p=walk(this.position,this.heading,this.velocity.right,this.velocity.forward,dt);
+     if(Math.hypot(p.x-this.position.x,p.y-this.position.y)>.0001){this.position=p;changed=true;}
+    }
+    if(this.loading&&this.tiles.tilesLoaded&&now-this.startedAt>300){this.updateLoading(false);}
+    else if(this.loading&&now-this.startedAt>3500){this.updateLoading(false,true);}
+    else if(!this.loading&&this.ui.loading&&!this.ui.loading.hidden&&this.tiles.tilesLoaded)this.ui.loading.hidden=true;
+    // The provider's in-view tiles may still refine after an initial timeout.
+    // Never force a most-detailed query or block the joystick on tile loading.
+    if(!this.sampled&&!this.moving&&!this.loading&&this.tiles.tilesLoaded){this.sampled=true;this.calibrate();}
+    if(Math.abs(this.targetHeight-this.height)>.02){
+     this.height=approach(this.height,this.targetHeight,dt,.35);this.reframe();changed=true;
+    }
+    if(changed)this.setCamera();
     if(this.mode==='local'&&now-this.lightAt>60000)this.setLighting('local');
     this.frame=requestAnimationFrame(tick);
    };
@@ -181,47 +220,21 @@
    this.viewer.camera.setView({destination:this.world(this.position,DECK.eyeHeight),orientation:{heading:this.heading,pitch:this.pitch,roll:0}});
    this.viewer.scene.requestRender();
   }
-  async calibrate(){
-   const {C,viewer:v}=this;
-   let timer;
-   try{
-    // Height sampling uses the underlying photo mesh, before adding our deck.
-    const carts=[DECK.start,{x:4,y:3},{x:8,y:-3}].map(p=>C.Cartographic.fromCartesian(this.world(p)));
-    if(v.scene.sampleHeightSupported){
-     const result=await Promise.race([v.scene.sampleHeightMostDetailed(carts),new Promise(resolve=>{timer=setTimeout(resolve,5000);})]);
-     if(this.closed)return;
-     this.height=calibratedHeight((result||[]).map(p=>p.height));this.reframe();this.setCamera();
-    }
-   }catch(e){if(!this.closed)console.warn('Edge deck height sample unavailable',e);}
-   finally{clearTimeout(timer);}
-   if(this.closed)return;
-   try{this.buildDeck();this.ui.hint.textContent='Walk with the joystick or WASD. Drag to look around.';}
-   catch(e){this.ui.hint.textContent='Deck overlay unavailable. You can still explore the skyline.';console.warn('Edge deck overlay unavailable',e);}
+  updateLoading(loading,slow=false){
+   this.loading=loading;
+   if(this.ui.loading){this.ui.loading.hidden=!loading&&!slow;this.ui.loading.textContent=slow?'Skyline detail is still loading…':'Loading skyline…';}
+   this.onStreamChange?.();
   }
-  add(options){const e=this.viewer.entities.add(options);this.entities.push(e);return e;}
-  buildDeck(){
-   const C=this.C,vertices=DECK.vertices;
-   // A conceptual triangular deck and glass windscreen, not architectural survey data.
-   const glass=[{x:1,y:3},{x:8,y:4},{x:8,y:-3}];
-   const hierarchy=new C.PolygonHierarchy(vertices.map(p=>this.world(p)),[new C.PolygonHierarchy(glass.map(p=>this.world(p)))]);
-   this.floor=this.add({polygon:{hierarchy,perPositionHeight:true,material:C.Color.fromCssColorString('#9ca6ac')}});
-   this.glass=this.add({polygon:{hierarchy:new C.PolygonHierarchy(glass.map(p=>this.world(p,.02))),perPositionHeight:true,material:new C.Color(.42,.76,.86,.16)}});
-   this.add({polyline:{positions:[...glass,glass[0]].map(p=>this.world(p,.04)),width:2,material:new C.Color(.60,.85,.92,.85)}});
-   const rim=[...vertices,vertices[0]];
-   this.add({polyline:{positions:rim.map(p=>this.world(p,.04)),width:3,material:C.Color.fromCssColorString('#c5d1d8')}});
-   this.add({polyline:{positions:rim.map(p=>this.world(p,2.7)),width:2,material:new C.Color(.67,.88,.96,.9)}});
-   for(let i=0;i<vertices.length;i++){
-    const a=vertices[i],b=vertices[(i+1)%vertices.length],length=Math.hypot(b.x-a.x,b.y-a.y),count=Math.ceil(length/3);
-    for(let n=0;n<count;n++){
-     const p={x:a.x+(b.x-a.x)*n/count,y:a.y+(b.y-a.y)*n/count},
-      q={x:a.x+(b.x-a.x)*(n+1)/count,y:a.y+(b.y-a.y)*(n+1)/count};
-     const base=[this.world(p),this.world(q)];
-     const bottom=base.map(point=>C.Cartographic.fromCartesian(point).height);
-     this.add({wall:{positions:base,minimumHeights:bottom,maximumHeights:bottom.map(h=>h+2.7),material:new C.Color(.53,.78,.88,.16)}});
-     this.add({polyline:{positions:[this.world(p),this.world(p,2.7)],width:1,material:new C.Color(.72,.88,.94,.55)}});
-    }
-   }
-   this.setLighting(this.mode);
+  calibrate(){
+   const {C,viewer:v}=this;
+   try{
+    if(!v.scene.sampleHeightSupported||typeof v.scene.sampleHeight!=='function')return;
+    // Sample already resident geometry once at rest. No forced tile requests,
+    // no overlay, and only a small, eased correction to the approximate base.
+    const heights=[DECK.start,{x:4,y:3},{x:8,y:-3}].map(p=>v.scene.sampleHeight(C.Cartographic.fromCartesian(this.world(p))));
+    const result=calibratedHeight(heights);
+    if(Number.isFinite(result)&&Math.abs(result-DECK.fallbackHeight)<=8)this.targetHeight=result;
+   }catch(e){console.warn('Edge height calibration unavailable',e);}
   }
   setLighting(mode){
    if(this.closed||!MODES.includes(mode))return;
@@ -245,30 +258,30 @@
     this.onWarning('City lighting is unavailable on this device. Sky lighting is still active.');
     console.warn('Edge lighting unavailable',e);
    }
-   if(this.floor)this.floor.polygon.material=C.Color.fromCssColorString(dark>.7?'#56616d':'#a8b3b9');
+   
    for(const b of this.ui.lighting)b.setAttribute('aria-pressed',String(b.dataset.edgeLighting===mode));
    this.ui.time.textContent=new Intl.DateTimeFormat(undefined,{timeZone:'America/New_York',hour:'numeric',minute:'2-digit'}).format(light.date)+' NYC · '+(mode==='sunset'?'Sunset':light.label);
    this.dark=dark;
-   s.requestRender();
+   this.onStreamChange?.();s.requestRender();
   }
   bind(){
    const {ui,viewer:v}=this,signal=this.abort.signal;
    const on=(element,type,fn,opts={})=>element.addEventListener(type,fn,{...opts,signal});
-   const clear=()=>{this.keys.clear();this.stick={right:0,forward:0};ui.knob.style.transform='translate(-50%, -50%)';};
-   let stickId=null,lookId=null,lastX=0,lastY=0;
+   const clear=()=>{this.keys.clear();this.stick={right:0,forward:0};this.velocity={right:0,forward:0};ui.knob.style.transform='translate(-50%, -50%)';};
+   let stickId=null,lookId=null,lastX=0,lastY=0,stickRect=null;
    const updateStick=e=>{
-    const rect=ui.joystick.getBoundingClientRect(),r=Math.min(rect.width,rect.height)*.35;
+    const rect=stickRect||ui.joystick.getBoundingClientRect(),r=Math.min(rect.width,rect.height)*.35;
     this.stick=joystick(e.clientX-rect.left-rect.width/2,e.clientY-rect.top-rect.height/2,r);
     ui.knob.style.transform='translate(calc(-50% + '+this.stick.right*r+'px), calc(-50% + '+(-this.stick.forward*r)+'px))';
    };
-   on(ui.joystick,'pointerdown',e=>{if(stickId!==null)return;e.preventDefault();stickId=e.pointerId;updateStick(e);try{ui.joystick.setPointerCapture(e.pointerId);}catch(_){}});
+   on(ui.joystick,'pointerdown',e=>{if(stickId!==null)return;e.preventDefault();stickId=e.pointerId;stickRect=ui.joystick.getBoundingClientRect();updateStick(e);try{ui.joystick.setPointerCapture(e.pointerId);}catch(_){}});
    on(window,'pointermove',e=>{if(e.pointerId===stickId){e.preventDefault();updateStick(e);}},{capture:true,passive:false});
-   const releaseStick=e=>{if(e.pointerId!==stickId)return;stickId=null;this.stick={right:0,forward:0};ui.knob.style.transform='translate(-50%, -50%)';};
+   const releaseStick=e=>{if(e.pointerId!==stickId)return;stickId=null;stickRect=null;this.stick={right:0,forward:0};ui.knob.style.transform='translate(-50%, -50%)';};
    for(const event of ['pointerup','pointercancel'])on(window,event,releaseStick,{capture:true});
    on(ui.joystick,'lostpointercapture',releaseStick);
    const canvas=v.scene.canvas;
    on(canvas,'pointerdown',e=>{if(lookId!==null||(e.pointerType==='mouse'&&e.button!==0))return;e.preventDefault();lookId=e.pointerId;lastX=e.clientX;lastY=e.clientY;try{canvas.setPointerCapture(e.pointerId);}catch(_){}},{capture:true});
-   on(window,'pointermove',e=>{if(e.pointerId!==lookId)return;e.preventDefault();Object.assign(this,look(this.heading,this.pitch,e.clientX-lastX,e.clientY-lastY));lastX=e.clientX;lastY=e.clientY;this.setCamera();},{capture:true,passive:false});
+   on(window,'pointermove',e=>{if(e.pointerId!==lookId)return;e.preventDefault();const target=look(this.lookHeading,this.lookPitch,e.clientX-lastX,e.clientY-lastY);this.lookHeading=target.heading;this.lookPitch=target.pitch;lastX=e.clientX;lastY=e.clientY;},{capture:true,passive:false});
    const releaseLook=e=>{if(e.pointerId===lookId)lookId=null;};
    for(const event of ['pointerup','pointercancel'])on(window,event,releaseLook,{capture:true});
    on(canvas,'lostpointercapture',releaseLook);
@@ -283,7 +296,7 @@
    on(window,'blur',()=>{clear();stickId=lookId=null;});
    on(document,'visibilitychange',()=>{if(document.hidden){clear();stickId=lookId=null;}});
    for(const b of ui.lighting)on(b,'click',()=>this.setLighting(b.dataset.edgeLighting));
-   on(ui.reset,'click',()=>{this.position={...DECK.start};this.heading=DECK.heading;this.pitch=-.12;this.setCamera();});
+   on(ui.reset,'click',()=>{clear();this.position={...DECK.start};this.heading=this.lookHeading=DECK.heading;this.pitch=this.lookPitch=-.12;this.motionBase=null;this.setCamera();});
    on(ui.exit,'click',this.onExit);
    // Permission is requested only when the visitor selects motion view.
    if(!('DeviceOrientationEvent' in window))ui.motion.hidden=true;
@@ -298,7 +311,7 @@
     if(!this.motionActive||!Number.isFinite(e.alpha)||!Number.isFinite(e.beta))return;
     if(!this.motionBase){this.motionBase={alpha:e.alpha,beta:e.beta,heading:this.heading,pitch:this.pitch};return;}
     const b=this.motionBase,d=((e.alpha-b.alpha+540)%360)-180;
-    this.heading=b.heading-radians(d);this.pitch=clamp(b.pitch+radians(e.beta-b.beta),-1.54,1.25);this.setCamera();
+    this.lookHeading=b.heading-radians(d);this.lookPitch=clamp(b.pitch+radians(e.beta-b.beta),-1.54,1.25);
    });
   }
   destroy(){
@@ -307,7 +320,7 @@
    const {viewer:v,tiles,C,saved,ui}=this;
    ui.hud.hidden=true;ui.motion.setAttribute('aria-pressed','false');ui.knob.style.transform='translate(-50%, -50%)';
    if(v.isDestroyed()||!saved)return;
-   for(const e of this.entities)v.entities.remove(e);
+   if(ui.loading)ui.loading.hidden=true;
    if(!tiles.isDestroyed?.())tiles.customShader=saved.shader;
    this.shader?.destroy();this.shader=null;
    const s=v.scene;s.screenSpaceCameraController.enableInputs=saved.inputs;
@@ -323,5 +336,5 @@
    s.requestRender();
   }
  }
- return {DECK,MODES,WALKABLE,contains,bound,walk,look,joystick,calibratedHeight,solarElevation,lightSettings,createCityLightingShader,Experience};
+ return {DECK,MODES,WALKABLE,contains,bound,walk,look,joystick,approach,smoothAngle,streamingProfile,calibratedHeight,solarElevation,lightSettings,createCityLightingShader,Experience};
 });

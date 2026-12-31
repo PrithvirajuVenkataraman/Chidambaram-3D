@@ -279,6 +279,7 @@ test('Edge walking is bounded, heading-relative and frame-rate independent',()=>
   assert.ok(edge.contains(edge.bound({x:1e6,y:-1e6})));
   assert.deepEqual(edge.bound({x:NaN,y:0}),edge.DECK.start);
   assert.deepEqual(edge.joystick(0,-400,50),{right:0,forward:1});
+  assert.deepEqual(edge.joystick(1,1,50),{right:0,forward:0});
   assert.ok(Math.abs(edge.look(0,0,0,1000).pitch+1.54)<1e-9);
   const path=steps=>{let p={...edge.DECK.start};for(let i=0;i<steps;i++)p=edge.walk(p,2.28,0,1,1/steps);return p;};
   assert.ok(Math.hypot(path(30).x-path(60).x,path(30).y-path(60).y)<1e-9);
@@ -316,4 +317,22 @@ test('Edge experience navigation and lighting are isolated from global day-only 
   assert.ok(module.includes('createCityLightingShader'));
   assert.ok(module.includes('dFdx(eye)'));
   assert.ok(module.includes('distanceFade'));
+});
+
+test('Edge refinements prioritize coarse loading, smooth controls and unobstructed standing POV',()=>{
+ const module=fs.readFileSync('edge-experience.js','utf8');
+ assert.ok(edge.DECK.eyeHeight>=2&&edge.DECK.eyeHeight<=2.15);
+ assert.ok(!module.includes('sampleHeightMostDetailed('));
+ assert.ok(!module.includes('PolygonHierarchy')&&!module.includes('this.add({wall'));
+ assert.ok(edge.streamingProfile({sse:4},false,true).sse>=20);
+ assert.ok(edge.streamingProfile({sse:4},true,false).sse>edge.streamingProfile({sse:4},false,false).sse);
+ assert.equal(edge.streamingProfile({sse:4},true,false).cull,false);
+ assert.equal(edge.streamingProfile({sse:4},true,true).delay,0);
+ const step=edge.approach(0,1,.016,.085);assert.ok(step>0&&step<.3);
+ const settle=n=>{let v=0;for(let i=0;i<n;i++)v=edge.approach(v,1,1/n,.085);return v;};
+ assert.ok(Math.abs(settle(30)-settle(60))<1e-10);
+ assert.ok(edge.approach(1,0,.1,.038)<.08);
+ assert.ok(edge.smoothAngle(6.27,.02,.016)>6.27,'take shortest turn across heading zero');
+ assert.ok(js.includes('AtlasEdge.streamingProfile'));
+ assert.ok(html.includes('id="edgeLoading"'));
 });

@@ -41,9 +41,9 @@ test('Edge joystick, keyboard, looking, time controls and exit restore camera st
    cancelFlight(){},lookAtTransform(){},setView({destination,orientation}){this.positionWC=destination;Object.assign(this,orientation);}};
   const entities=new Set(),scene={canvas,sampleHeightSupported:false,screenSpaceCameraController:{enableInputs:true},
    skyAtmosphere:{show:false},skyBox:{show:true},sun:{show:true},moon:{show:false},fog:{enabled:false},backgroundColor:new Color('day'),requestRender(){}};
-  const originalShader={},tiles={customShader:originalShader,isDestroyed:()=>false};
+  const originalShader={},tiles={customShader:originalShader,tilesLoaded:false,isDestroyed:()=>false};
   const viewer={camera,scene,clock:{currentTime:new Date(),shouldAnimate:true,multiplier:1},isDestroyed:()=>false,entities:{add:o=>(entities.add(o),o),remove:o=>entities.delete(o)}};
-  const ui={hud:$('edgeHud'),joystick:$('edgeJoystick'),knob:$('edgeKnob'),time:$('edgeTime'),hint:$('edgeHint'),exit:$('edgeExit'),reset:$('edgeReset'),motion:$('edgeMotion'),lighting:[...document.querySelectorAll('[data-edge-lighting]')]};
+  const ui={hud:$('edgeHud'),joystick:$('edgeJoystick'),knob:$('edgeKnob'),time:$('edgeTime'),hint:$('edgeHint'),loading:$('edgeLoading'),exit:$('edgeExit'),reset:$('edgeReset'),motion:$('edgeMotion'),lighting:[...document.querySelectorAll('[data-edge-lighting]')]};
   document.body.classList.add('edge-walking');
   const edge=new AtlasEdge.Experience({viewer,tiles,C,ui,onExit:()=>{edge.destroy();document.body.classList.remove('edge-walking');},onWarning:()=>{}});
   window.edgeTest={edge,viewer,tiles,originalShader,entities,previous};
@@ -52,6 +52,10 @@ test('Edge joystick, keyboard, looking, time controls and exit restore camera st
  await page.bringToFront();
  await expect(page.locator('#edgeHud')).toBeVisible();
  await expect(page.locator('#edgeHint')).toContainText('Walk with');
+ await expect(page.locator('#edgeLoading')).toBeVisible();
+ await page.evaluate(()=>{window.edgeTest.tiles.tilesLoaded=true;});
+ await expect(page.locator('#edgeLoading')).toBeHidden();
+ expect(await page.evaluate(()=>({height:AtlasEdge.DECK.eyeHeight,count:window.edgeTest.entities.size}))).toEqual({height:2.05,count:0});
  const start=await page.evaluate(()=>({...window.edgeTest.edge.position}));
  const joystick=page.locator('#edgeJoystick'),rect=await joystick.boundingBox();
  await page.mouse.move(rect.x+rect.width/2,rect.y+rect.height*.20);
@@ -72,7 +76,7 @@ test('Edge joystick, keyboard, looking, time controls and exit restore camera st
  expect(Math.hypot(walked.x-released.x,walked.y-released.y)).toBeGreaterThan(.1);
  const heading=await page.evaluate(()=>window.edgeTest.edge.heading);
  const viewport=page.viewportSize();await page.mouse.move(viewport.width*.5,viewport.height*.45);await page.mouse.down();await page.mouse.move(viewport.width*.68,viewport.height*.5,{steps:4});await page.mouse.up();
- expect(await page.evaluate(()=>window.edgeTest.edge.heading)).not.toBe(heading);
+ await expect.poll(()=>page.evaluate(()=>window.edgeTest.edge.heading)).not.toBe(heading);
  await page.getByRole('button',{name:'Night',exact:true}).click();
  await expect(page.locator('#edgeTime')).toContainText('Night');
  expect(await page.evaluate(()=>window.edgeTest.tiles.customShader.uniforms.u_darkness)).toBe(1);
