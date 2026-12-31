@@ -349,3 +349,29 @@ test('primary desktop pointers use the coalesced pan path without overriding mod
  assert.ok(js.includes("const primaryMouse=e.pointerType==='mouse'&&e.button===0&&!e.ctrlKey&&!e.shiftKey&&!e.altKey&&!e.metaKey"));
  assert.ok(js.includes("if(e.pointerType!=='touch'&&!primaryMouse)"));
 });
+const Bus=require('../bus-tour');
+test('four bus tours have named road stops and daylight upper-deck controls',()=>{
+ assert.deepEqual(Object.keys(Bus.TOURS),['nyc','london','sf','dubai']);
+ for(const [key,t] of Object.entries(Bus.TOURS)){assert.ok(t.stops.length>=5);assert.ok(html.includes('data-bus="'+key+'"'));}
+ assert.ok(html.includes('Upper deck · Daylight'));assert.ok(html.includes('© OpenStreetMap contributors'));
+});
+test('bus route rejects gaps, missing road stops and malformed responses',()=>{
+ const tour={stops:[['Start',0,0],['End',.002,0]]};
+ const data={code:'Ok',routes:[{geometry:{coordinates:[[0,0],[.001,0],[.002,0]]}}],waypoints:[{location:[0,0]},{location:[.002,0]}]};
+ const r=Bus.buildRoute(data,tour);assert.ok(r.total>220&&r.total<223);
+ assert.deepEqual(Bus.sample(r,r.total/2),[.001,0]);assert.ok(Math.abs(Bus.heading(r,50)-Math.PI/2)<.001);
+ assert.throws(()=>Bus.buildRoute({...data,code:'NoRoute'},tour));
+ assert.throws(()=>Bus.buildRoute({...data,waypoints:[{location:[1,0]},{location:[.002,0]}]},tour));
+ assert.throws(()=>Bus.buildRoute({...data,routes:[{geometry:{coordinates:[[0,0],[.5,0]]}}]},tour));
+});
+test('bus motion accelerates, brakes and slows as the route ends',()=>{
+ const route=Bus.buildRoute({code:'Ok',routes:[{geometry:{coordinates:[[0,0],[.002,0]]}}],waypoints:[{location:[0,0]},{location:[.002,0]}]},{stops:[['Start',0,0],['End',.002,0]]});
+ assert.ok(Bus.speedTarget(route,0,1)>Bus.speedTarget(route,route.total-1,1));
+ assert.ok(Bus.speedStep(0,8,.1)<.2);assert.ok(Bus.speedStep(8,0,.1)>7.7);
+});
+test('original glTF has open deck seats, materials and four independent wheels',()=>{
+ const gltf=JSON.parse(fs.readFileSync('assets/open-top-bus.gltf','utf8'));assert.equal(gltf.asset.version,'2.0');
+ assert.equal(gltf.nodes.filter(n=>n.name.startsWith('wheel-')).length,4);assert.ok(gltf.materials.some(m=>m.name==='Seat'));
+ const bytes=Buffer.from(gltf.buffers[0].uri.split(',')[1],'base64');assert.equal(bytes.length,gltf.buffers[0].byteLength);
+ for(const v of gltf.bufferViews)assert.ok(v.byteOffset+v.byteLength<=bytes.length);
+});

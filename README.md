@@ -95,3 +95,11 @@ Reference: [Edge NYC visit information](https://www.edgenyc.com/visit/) (height 
 ## Browser verification
 
 The required browser suite runs all five browser/device profiles, including actual WebGL rendering of the fixed daytime camera and the pinned Cesium camera on an offline ellipsoid. It does not require a Cesium token just to test camera interaction. Each profile also runs a 15-second sustained-session regression. A separate **Atlas 60-minute soak** workflow runs all five full-hour sustained sessions in parallel. The extended session can also be started locally with `ATLAS_SOAK=1 npm run test:browser -- tests/browser/soak.spec.js`. The real-provider drag path is retained: set `ATLAS_URL=https://aerialview.vercel.app` to run it against production. Offline camera and rendering tests are not proof of a successful live provider connection.
+
+### Open-top sightseeing bus tours
+
+Open **Destinations → Open-top bus tours** and select New York City, London, San Francisco or Dubai. The default view is seated on the upper deck of an original, locally generated double-decker glTF model. Drag or use arrow keys to look around; change tour speed, pause, reset the look direction or switch to an external bus view. The tour uses local solar noon and restores the previous camera and lighting on exit.
+
+Road geometry comes from the FOSSGIS public OSRM demo service using OpenStreetMap data, one bounded request per selected uncached route, with a 30-day local cache. This is intended for reasonable non-commercial use only. No paid routing service or key is introduced. The service has no uptime guarantee; a failed or implausible route is reported rather than replaced by a line through buildings. Attribution and the map correction link appear in the tour HUD. The existing photorealistic tile access and its quotas still apply.
+
+The virtual bus follows the car-route geometry, not an official transit route or a verified bus-clearance route. Height samples from the photorealistic mesh are prefetched in bounded batches and missing or steeply inconsistent samples can halt the tour. Photogrammetry can contain baked vehicles, roofs and obstructions; lane-level clearance and frame rate are not guaranteed. Model source: `scripts/generate-bus-model.py`; regenerate from the repository root with Python 3.

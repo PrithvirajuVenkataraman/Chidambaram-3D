@@ -15,9 +15,10 @@ destinationGroups["Joshua Tree landmarks"]=["hiddenvalley","skullrock","archrock
 let configuredToken='',photoBusy=false;
 const START_PLACE='downtown'; // AerialView always starts in Downtown Los Angeles.
 let map,viewer,tiles,mode='map',active=START_PLACE,tilted=true,ready=false;
-let edgeSession=null;
+let edgeSession=null,busSession=null;
+function busActive(){return !!busSession;}
 function edgeActive(){return !!edgeSession;}
-function edgeDark(){return !edgeActive()&&!!(liveWeather&&liveWeather.is_day===0);}
+function edgeDark(){return !busActive()&&!edgeActive()&&!!(liveWeather&&liveWeather.is_day===0);}
 
 const featuredLandmarks=[["queenmary","Queen Mary",-118.1901,33.7527],["aquarium","Aquarium of the Pacific",-118.1964,33.7621],["pyramid","Walter Pyramid",-118.1164,33.7875],["garden","Earl Burns Miller Japanese Garden",-118.1221,33.7858],["lbcivic","Long Beach Civic Center",-118.1991,33.7682],["lbcc","Long Beach Convention Center",-118.1876,33.7646],["shoreline","Shoreline Village",-118.1893,33.7597],["lbairport","Long Beach Airport",-118.1517,33.8177],["molaa","Museum of Latin American Art",-118.1784,33.7724],["rancholos","Rancho Los Alamitos",-118.1056,33.7778],["disneyhall","Walt Disney Concert Hall",-118.2491,34.0553],["broad","The Broad",-118.25,34.0544],["cityhall","Los Angeles City Hall",-118.243,34.0537],["unionstation","Union Station",-118.2365,34.0562],["crypto","Crypto.com Arena",-118.2673,34.043],["dodger","Dodger Stadium",-118.24,34.0739],["getty","Getty Center",-118.4741,34.078],["hollywoodsign","Hollywood Sign",-118.3215,34.1341],["lacma","Los Angeles County Museum of Art",-118.3592,34.0639],["smthird","Third Street Promenade",-118.4974,34.0164],["smplace","Santa Monica Place",-118.4944,34.0137],["uciarts","UCI Claire Trevor School of the Arts",-117.8428,33.649],["aldrich","Aldrich Park",-117.8427,33.6461],["greatpark","Great Park",-117.7259,33.6852],["irvinestation","Irvine Transportation Center",-117.7322,33.6569],["rosebowl","Rose Bowl Stadium",-118.1676,34.1613],["sofi","SoFi Stadium",-118.339,33.9535]];
 for(const [key,name,lon,lat] of featuredLandmarks)places[key]=[name,lon,lat,17];
@@ -25,7 +26,7 @@ let labelsEnabled=true,nightEnabled=false,photoLabels=null,poiMarkers=[],poiTime
 const fixedPOIs=Object.entries(places).filter(([key])=>key!=='usa'&&key!=='california'&&key!=='county').map(([key,p])=>({key,name:p[0],lon:p[1],lat:p[2],featured:true}));
 function mergedPOIs(){const result=fixedPOIs.slice();const names=new Set(result.map(p=>p.name.toLowerCase()));for(const p of nearbyPOIs){if(!names.has(p.name.toLowerCase())){result.push(p);names.add(p.name.toLowerCase())}}return result}
 function updateLabels(){
- if(edgeActive()){if(photoLabels)photoLabels.show=false;return;}
+ if(busActive()||edgeActive()){if(photoLabels)photoLabels.show=false;return;}
  if(map&&ready){for(const marker of poiMarkers)marker.remove();poiMarkers=[];if(labelsEnabled&&mode==='map'&&map.getZoom()>=12){const b=map.getBounds();for(const p of mergedPOIs().filter(p=>b.contains([p.lon,p.lat])).slice(0,65)){const el=document.createElement('button');el.className='poi-label';el.textContent=p.name;el.title=p.name;el.addEventListener('click',e=>{e.stopPropagation();goPOI(p)});poiMarkers.push(new maplibregl.Marker({element:el,anchor:'bottom'}).setLngLat([p.lon,p.lat]).addTo(map))}}}
  if(!viewer||mode!=='photo')return;
  if(!photoLabels){photoLabels=new Cesium.LabelCollection({scene:viewer.scene});viewer.scene.primitives.add(photoLabels)}
@@ -89,7 +90,7 @@ function resolveLabelCollisions(v){
 
 function clearRoads(){sceneRoadDrawing=false;collisionDirty=true;++roadDrawGeneration;if(roadLabels)roadLabels.removeAll();for(const m of roadMarkers)m.remove();roadMarkers=[]}
 function scheduleRoads(){
-  if(edgeActive())return;
+  if(busActive())return;if(edgeActive())return;
   clearTimeout(roadTimer);
   if(mode==='map'&&map&&ready){
     const visible=roadsEnabled&&!nightEnabled?'visible':'none';
@@ -213,7 +214,7 @@ async function loadRoads(){
 
 }
 
-function goPOI(p){if(edgeActive())return;if(p.key&&places[p.key]){jump(p.key);return}if(mode==='photo'&&viewer){viewer.camera.cancelFlight();viewer.camera.flyToBoundingSphere(new Cesium.BoundingSphere(Cesium.Cartesian3.fromDegrees(p.lon,p.lat),100),{offset:new Cesium.HeadingPitchRange(-.4,-.8,650),duration:1.2})}else if(map)map.flyTo({center:[p.lon,p.lat],zoom:17,pitch:tilted?62:0})}
+function goPOI(p){if(busActive())return;if(edgeActive())return;if(p.key&&places[p.key]){jump(p.key);return}if(mode==='photo'&&viewer){viewer.camera.cancelFlight();viewer.camera.flyToBoundingSphere(new Cesium.BoundingSphere(Cesium.Cartesian3.fromDegrees(p.lon,p.lat),100),{offset:new Cesium.HeadingPitchRange(-.4,-.8,650),duration:1.2})}else if(map)map.flyTo({center:[p.lon,p.lat],zoom:17,pitch:tilted?62:0})}
 let photoWarming=false;
 
 // Local simulated traffic, independent of road labels.
@@ -302,7 +303,7 @@ function schedulePriorityFlightEnd(ms=5000){
 }
 let sceneStageEpoch=0,sceneStageReady=false,sceneRoadDrawing=false,sceneMoving=false,sceneStableSince=0,sceneFrameStart=0,sceneFrames=0,sceneFPS=0;
 function schedulePOIs(){
- if(edgeActive())return;
+ if(busActive())return;if(edgeActive())return;
  if(photoWarming||photoBusy||priorityFlightActive())return;
  if(mode!=='photo'){scheduleRoads();clearTimeout(poiTimer);poiTimer=setTimeout(()=>{updateLabels();loadPOIs()},700);return;}
  const epoch=++sceneStageEpoch;sceneStageReady=false;sceneStableSince=performance.now();clearTimeout(roadTimer);clearTimeout(poiTimer);roadAbort?.abort();poiAbort?.abort();trafficAbort?.abort();
@@ -336,6 +337,7 @@ function setParkSky(on){
 function parkNightShader(){if(!parkShader)parkShader=new Cesium.CustomShader({lightingModel:Cesium.LightingModel.UNLIT,fragmentShaderText:`void fragmentMain(FragmentInput fsInput,inout czm_modelMaterial material){material.diffuse=clamp(material.diffuse*vec3(.40,.46,.60)+vec3(.015,.022,.035),0.0,1.0);}`});return parkShader;}
 let starFlightEpoch=0;
 function startStargazing(key='starhiddenvalley'){
+ if(busActive())stopBusTour();
  if(!starKeys.has(key))return;
  if(mode!=='photo'||!viewer){status('Open photorealistic mode to view the night sky.');return;}
  const v=viewer,p=places[key],camera=v.camera,epoch=++starFlightEpoch;
@@ -375,7 +377,7 @@ async function applyNight(){clearRoads();++roadGeneration;roadAbort?.abort();roa
    v.scene.requestRender();schedulePOIs();return;
  }
 }
-function wirePhotoLabels(v){v.scene.preRender.addEventListener(()=>resolveLabelCollisions(v));v.camera.moveStart.addEventListener(()=>{sceneMoving=true;applyTileDetail();applyFreshBudget();sceneStageReady=false;sceneStageEpoch++;clearTimeout(roadTimer);clearTimeout(poiTimer);roadAbort?.abort();poiAbort?.abort();trafficAbort?.abort();});v.camera.moveEnd.addEventListener(()=>{sceneMoving=false;applyTileDetail();applyFreshBudget();schedulePOIs();});const handler=new Cesium.ScreenSpaceEventHandler(v.scene.canvas);handler.setInputAction(m=>{if(edgeActive())return;const picked=v.scene.pick(m.position);if(picked?.id?.name&&Number.isFinite(picked.id.lon))goPOI(picked.id)},Cesium.ScreenSpaceEventType.LEFT_CLICK)}
+function wirePhotoLabels(v){v.scene.preRender.addEventListener(()=>resolveLabelCollisions(v));v.camera.moveStart.addEventListener(()=>{sceneMoving=true;applyTileDetail();applyFreshBudget();sceneStageReady=false;sceneStageEpoch++;clearTimeout(roadTimer);clearTimeout(poiTimer);roadAbort?.abort();poiAbort?.abort();trafficAbort?.abort();});v.camera.moveEnd.addEventListener(()=>{sceneMoving=false;applyTileDetail();applyFreshBudget();schedulePOIs();});const handler=new Cesium.ScreenSpaceEventHandler(v.scene.canvas);handler.setInputAction(m=>{if(busActive())return;if(edgeActive())return;const picked=v.scene.pick(m.position);if(picked?.id?.name&&Number.isFinite(picked.id.lon))goPOI(picked.id)},Cesium.ScreenSpaceEventType.LEFT_CLICK)}
 
 
 // Graphics policy: estimate initial capacity, then measure sustained visible frame rate.
@@ -393,7 +395,7 @@ function currentGraphics(){return graphics[effectiveQuality]}
 // buildings lighten first under FPS pressure (tileBudgetPressure 0..2).
 let tileBudgetPressure=0;
 function tileBudget(){const mem=navigator.deviceMemory,capable=isCapableDevice();const total=navigator.connection?.saveData?256:mem!==undefined&&mem<=4?320:capable?896:mem===undefined?640:mem<=8?640:896;const fresh=Math.round(total*.12/(1+tileBudgetPressure));return {total,photo:total-fresh,fresh};}
-function applyFreshBudget(){if(!freshBuildingsTileset)return;if(edgeActive()){freshBuildingsTileset.show=false;return;}const b=tileBudget();freshBuildingsTileset.maximumScreenSpaceError=(isCapableDevice()?24:36)+tileBudgetPressure*16+(sceneMoving?24:0);freshBuildingsTileset.cacheBytes=b.fresh*1048576;freshBuildingsTileset.maximumCacheOverflowBytes=Math.floor(b.fresh/2)*1048576;if(tileBudgetPressure>=2)freshBuildingsTileset.show=false;else if(freshBuildingsEnabled&&!priorityFlightActive()&&viewer)freshBuildingsTileset.show=freshBuildingsVisible(viewer.camera.positionCartographic.height);}
+function applyFreshBudget(){if(!freshBuildingsTileset)return;if(busActive()||edgeActive()){freshBuildingsTileset.show=false;return;}const b=tileBudget();freshBuildingsTileset.maximumScreenSpaceError=(isCapableDevice()?24:36)+tileBudgetPressure*16+(sceneMoving?24:0);freshBuildingsTileset.cacheBytes=b.fresh*1048576;freshBuildingsTileset.maximumCacheOverflowBytes=Math.floor(b.fresh/2)*1048576;if(tileBudgetPressure>=2)freshBuildingsTileset.show=false;else if(freshBuildingsEnabled&&!priorityFlightActive()&&viewer)freshBuildingsTileset.show=freshBuildingsVisible(viewer.camera.positionCartographic.height);}
 // One controller owns geometry, resolution, tile pressure and diagnostics.
 function streamingPolicy(g,moving,pending,processing,connection,detailBoost=1,capable=false){
  const constrained=!!connection?.saveData||['slow-2g','2g','3g'].includes(connection?.effectiveType);
@@ -443,15 +445,15 @@ const adaptiveRenderer=(()=>{
  function cancel(){detach?.();detach=null;observed=null;pending=processing=0;stage='Idle';}
  function observe(t){if(t===observed)return;detach?.();observed=t;pending=processing=failures=0;lastProgress=performance.now();if(!t)return;
  const a=t.loadProgress.addEventListener((p,q)=>{if(p!==pending||q!==processing)lastProgress=performance.now();pending=p;processing=q;});
- let recoveryTimer=null;const b=t.tileFailed.addEventListener(()=>{failures++;if(failures%5===0&&mode==='photo'){status('Some photorealistic tiles failed. Checking recovery.');if(!recoveryTimer)recoveryTimer=setTimeout(()=>{recoveryTimer=null;if(tiles!==t||mode!=='photo'||photoBusy||edgeActive()||sceneMoving||t.tilesLoaded)return;const p=viewCenter();if(p&&Number.isFinite(p.lon)&&Number.isFinite(p.lat))rememberSearchPoint({name:'Current location',lon:p.lon,lat:p.lat,zoom:16});if(tileRecoveryAttempts<2&&lastPhotoToken){tileRecoveryAttempts++;status('Retrying photorealistic tiles ('+tileRecoveryAttempts+'/2).');photo(lastPhotoToken,{automatic:true,recovery:true});return;}tileRecoveryAttempts=0;status('Photorealistic tiles interrupted. Retrying Cesium ion…');setTimeout(()=>{if(mode==='photo'&&lastPhotoToken&&!photoBusy&&!edgeActive())photo(lastPhotoToken,{automatic:true,recovery:true});},15000);},12000);}});detach=()=>{a();b();clearTimeout(recoveryTimer);};}
+ let recoveryTimer=null;const b=t.tileFailed.addEventListener(()=>{failures++;if(failures%5===0&&mode==='photo'){status('Some photorealistic tiles failed. Checking recovery.');if(!recoveryTimer)recoveryTimer=setTimeout(()=>{recoveryTimer=null;if(tiles!==t||mode!=='photo'||photoBusy||busActive()||edgeActive()||sceneMoving||t.tilesLoaded)return;const p=viewCenter();if(p&&Number.isFinite(p.lon)&&Number.isFinite(p.lat))rememberSearchPoint({name:'Current location',lon:p.lon,lat:p.lat,zoom:16});if(tileRecoveryAttempts<2&&lastPhotoToken){tileRecoveryAttempts++;status('Retrying photorealistic tiles ('+tileRecoveryAttempts+'/2).');photo(lastPhotoToken,{automatic:true,recovery:true});return;}tileRecoveryAttempts=0;status('Photorealistic tiles interrupted. Retrying Cesium ion…');setTimeout(()=>{if(mode==='photo'&&lastPhotoToken&&!photoBusy&&!edgeActive())photo(lastPhotoToken,{automatic:true,recovery:true});},15000);},12000);}});detach=()=>{a();b();clearTimeout(recoveryTimer);};}
  function resolution(){if(!viewer)return;const g=currentGraphics();viewer.useBrowserRecommendedResolution=false;viewer.resolutionScale=Math.min(edgeActive()&&qualityChoice==='auto'?1:Infinity,photoWarming?.65:g.scale*scaleFactor,Math.max(.5,Math.sqrt((isCapableDevice()?12000000:8000000)/(Math.max(1,innerWidth*innerHeight)*(devicePixelRatio||1)**2))));}
  function diagnostics(){if(mode==='photo'&&tiles&&stage!=='GPU context lost')stage=sceneMoving?'Navigating':tiles.tilesLoaded?'Target detail':pending+processing>0&&performance.now()-lastProgress>6000?'Waiting for tile provider':'Streaming';const hw=$('hardwareDiagnostics');if(hw)hw.textContent='Display '+(measuredHz?Math.round(measuredHz)+' Hz':'measuring')+' · target '+frameTarget+' FPS'+' · '+(hardware.cores??'Unknown')+' logical CPU cores · RAM '+(hardware.memory?hardware.memory+' GB (estimate)':'unavailable')+' · max texture '+(hardware.maxTexture??'unknown')+' · GPU timer support '+(hardware.gpuTimer?'yes':'no/unknown')+' · long tasks '+longTasks+' · GPU '+(gpuMs===null?'unavailable':gpuMs.toFixed(2)+' ms')+' · measured resource transfer '+(networkStats.ms>0?(networkStats.bytes*8/networkStats.ms/1000).toFixed(2)+' Mbps':'unavailable');const el=$('renderDiagnostics');if(!el)return;const mb=tiles?Math.round((tiles.totalMemoryUsageInBytes||0)/1048576):0;el.textContent=stage+' · '+Math.round(fps)+' / '+frameTarget+' FPS · p90 '+Math.round(p90)+' ms · p95 '+Math.round(p95)+' ms · p99 '+Math.round(p99)+' ms · '+pending+' pending / '+processing+' processing · '+mb+' / '+tileBudget().photo+' MB photo budget · fresh '+tileBudget().fresh+' MB · '+failures+' tile errors · SSE '+(tiles?.maximumScreenSpaceError??'—');}
  function detail(){if(!tiles)return;observe(tiles);const t=tiles,g=currentGraphics();
  // Cesium computes screen-space error from camera distance on every frame.
  // Keep the target stable during zoom, pan and rotation.
  const constrained=!!navigator.connection?.saveData||['slow-2g','2g','3g'].includes(navigator.connection?.effectiveType);
- const p=edgeActive()?AtlasEdge.streamingProfile(g,edgeSession.moving,edgeSession.loading,constrained):streamingPolicy(g,sceneMoving,pending,processing,navigator.connection,tourDetailBoost,isCapableDevice());
- t.maximumScreenSpaceError=edgeActive()?p.sse:photoWarming?Math.max(16,p.sse):p.sse;
+ const p=busActive()?{sse:Math.max(g.sse,constrained?20:10),delay:0,cull:false,cullMultiplier:60,preload:true}:edgeActive()?AtlasEdge.streamingProfile(g,edgeSession.moving,edgeSession.loading,constrained):streamingPolicy(g,sceneMoving,pending,processing,navigator.connection,tourDetailBoost,isCapableDevice());
+ t.maximumScreenSpaceError=(busActive()||edgeActive())?p.sse:photoWarming?Math.max(16,p.sse):p.sse;
  t.dynamicScreenSpaceError=false;
  t.foveatedScreenSpaceError=true;
  t.foveatedTimeDelay=p.delay;
@@ -502,7 +504,7 @@ function showFallbackMap([name,lon,lat,zoom]){
 let cameraNavigationEpoch=0;
 function terrainTarget(lon,lat){let h=0;try{const p=Cesium.Cartographic.fromDegrees(lon,lat);const values=[viewer.scene.globe.getHeight(p),viewer.scene.sampleHeightSupported?viewer.scene.sampleHeight(p):undefined].filter(Number.isFinite);if(values.length)h=Math.max(...values);}catch(_){}return Cesium.Cartesian3.fromDegrees(lon,lat,h);}
 function terrainFlight(lon,lat,radius,offset,duration){const v=viewer,epoch=++cameraNavigationEpoch;v.camera.cancelFlight();const target=terrainTarget(lon,lat);v.camera.flyToBoundingSphere(new Cesium.BoundingSphere(target,radius),{offset,duration,complete:()=>{if(!v.scene.sampleHeightSupported)return;const position=Cesium.Cartesian3.clone(v.camera.positionWC);let timer;Promise.race([v.scene.sampleHeightMostDetailed([Cesium.Cartographic.fromDegrees(lon,lat)]),new Promise(resolve=>{timer=setTimeout(resolve,3000);})]).then(points=>{const h=points?.[0]?.height;if(epoch!==cameraNavigationEpoch||mode!=='photo'||viewer!==v||!Number.isFinite(h)||Cesium.Cartesian3.distance(position,v.camera.positionWC)>5)return;const refined=Cesium.Cartesian3.fromDegrees(lon,lat,h);if(Cesium.Cartesian3.distance(target,refined)>30)v.camera.flyToBoundingSphere(new Cesium.BoundingSphere(refined,radius),{offset,duration:.6});}).catch(()=>{}).finally(()=>clearTimeout(timer));}});}
-function jump(k){if(edgeActive())stopEdgeExperience();if(palmDiveRunning)stopPalmDive();if(skylineTourRunning)stopSkylineTour();++cameraNavigationEpoch;if(!places[k])return;++starFlightEpoch;active=k;const p=places[k];scheduleLiveSky(p[1],p[2]);document.querySelectorAll('.destination').forEach(b=>b.classList.toggle('active',b.dataset.place===k));if(starKeys.has(k)&&mode==='photo'&&viewer){startStargazing(k);return;}if(viewLighting==='stargaze'){viewLighting='day';applyNight();}if(mode==='photo'&&viewer){beginPriorityFlight(8000);schedulePriorityFlightEnd(4500);applyTileDetail();viewer.camera.cancelFlight();if(nightEnabled&&nightLayer?.show){dayCamera=null;viewer.camera.flyTo({destination:Cesium.Cartesian3.fromDegrees(p[1],p[2],regions[k]?Math.max(60000,Math.abs(regions[k][2]-regions[k][0])*95000):35000),orientation:{heading:0,pitch:-Math.PI/2,roll:0},duration:1.2});}else if(regions[k])viewer.camera.flyTo({destination:Cesium.Rectangle.fromDegrees(...regions[k]),duration:1.5});else{terrainFlight(p[1],p[2],200,new Cesium.HeadingPitchRange(k==='goldengate'?-0.9:-.45,-.8,k==='goldengate'?3400:k==='hoover'?1800:Math.max(650,1200*Math.pow(2,16-p[3]))),1.2);}}else if(map){if(regions[k]){const b=regions[k];map.fitBounds([[b[0],b[1]],[b[2],b[3]]],{padding:45,pitch:0,bearing:0});}else map.flyTo({center:p.slice(1,3),zoom:p[3],pitch:tilted?62:0,bearing:tilted?-28:0});}else{showFallbackMap(p);}if(starKeys.has(k)||$('atlasShell').classList.contains('compact'))showPanel(false)}
+function jump(k){if(busActive())stopBusTour();if(edgeActive())stopEdgeExperience();if(palmDiveRunning)stopPalmDive();if(skylineTourRunning)stopSkylineTour();++cameraNavigationEpoch;if(!places[k])return;++starFlightEpoch;active=k;const p=places[k];scheduleLiveSky(p[1],p[2]);document.querySelectorAll('.destination').forEach(b=>b.classList.toggle('active',b.dataset.place===k));if(starKeys.has(k)&&mode==='photo'&&viewer){startStargazing(k);return;}if(viewLighting==='stargaze'){viewLighting='day';applyNight();}if(mode==='photo'&&viewer){beginPriorityFlight(8000);schedulePriorityFlightEnd(4500);applyTileDetail();viewer.camera.cancelFlight();if(nightEnabled&&nightLayer?.show){dayCamera=null;viewer.camera.flyTo({destination:Cesium.Cartesian3.fromDegrees(p[1],p[2],regions[k]?Math.max(60000,Math.abs(regions[k][2]-regions[k][0])*95000):35000),orientation:{heading:0,pitch:-Math.PI/2,roll:0},duration:1.2});}else if(regions[k])viewer.camera.flyTo({destination:Cesium.Rectangle.fromDegrees(...regions[k]),duration:1.5});else{terrainFlight(p[1],p[2],200,new Cesium.HeadingPitchRange(k==='goldengate'?-0.9:-.45,-.8,k==='goldengate'?3400:k==='hoover'?1800:Math.max(650,1200*Math.pow(2,16-p[3]))),1.2);}}else if(map){if(regions[k]){const b=regions[k];map.fitBounds([[b[0],b[1]],[b[2],b[3]]],{padding:45,pitch:0,bearing:0});}else map.flyTo({center:p.slice(1,3),zoom:p[3],pitch:tilted?62:0,bearing:tilted?-28:0});}else{showFallbackMap(p);}if(starKeys.has(k)||$('atlasShell').classList.contains('compact'))showPanel(false)}
 function mapInit(){if(typeof window.maplibregl?.Map!=='function'){showFallbackMap(places[active]||places.downtown);return}
 try{map=new maplibregl.Map({container:'map',style:'https://tiles.openfreemap.org/styles/liberty',center:places.downtown.slice(1,3),zoom:16.2,pitch:62,bearing:-28,maxPitch:75,antialias:true});}catch(e){showFallbackMap(places[active]||places.downtown);return}
 map.on('error',e=>{console.warn(e.error||e);if(!ready&&mode==='map'&&!photoBusy)status('Map tiles delayed. Check the connection.')});
@@ -606,7 +608,7 @@ function configureCamera(v){
  function clearTouchAnchor(){cachedAnchor=null;cachedAnchorAt=null;}
  function applyTouch(){
    touchFrame=0;const dx=panX,dy=panY,z=zoomDelta,t=tiltDelta,w=turnDelta;panX=panY=zoomDelta=tiltDelta=turnDelta=0;
-   if(mode!=='photo'||edgeActive()||v.isDestroyed()||(!dx&&!dy&&!z&&!t&&!w))return;
+   if(mode!=='photo'||busActive()||edgeActive()||v.isDestroyed()||(!dx&&!dy&&!z&&!t&&!w))return;
    const cam=v.camera;
    const anchor=pickTouchAnchor(touchMidpoint);
    if(!anchor)return;
@@ -645,11 +647,11 @@ function configureCamera(v){
    v.scene.requestRender();
  }
  function flushTouch(){if(touchFrame){cancelAnimationFrame(touchFrame);applyTouch();}}
- function clearTouch(){flushTouch();fingers.clear();previous=null;twoFinger=null;clearTouchAnchor();c.enableInputs=!edgeActive();}
+ function clearTouch(){flushTouch();fingers.clear();previous=null;twoFinger=null;clearTouchAnchor();c.enableInputs=!busActive()&&!edgeActive();}
  const touchSurface=canvas.parentElement||canvas;
  const tourOwnsTouch=()=>document.body.classList.contains('skyline-touring')||document.getElementById('palmDive')?.getAttribute('aria-pressed')==='true';
  touchSurface.addEventListener('pointerdown',e=>{
-   if(mode!=='photo'||edgeActive()||e.target!==canvas)return;
+   if(mode!=='photo'||busActive()||edgeActive()||e.target!==canvas)return;
    const primaryMouse=e.pointerType==='mouse'&&e.button===0&&!e.ctrlKey&&!e.shiftKey&&!e.altKey&&!e.metaKey;
    if(e.pointerType!=='touch'&&!primaryMouse){v.camera.cancelFlight();if(!fingers.size)c.enableInputs=true;return;}
    if(tourOwnsTouch())return;
@@ -705,7 +707,7 @@ function configureCamera(v){
    }
    if(!touchFrame)touchFrame=requestAnimationFrame(applyTouch);
  },{capture:true});
- function releaseTouch(e){if(!fingers.has(e.pointerId))return;flushTouch();fingers.delete(e.pointerId);previous=measure();touchMidpoint=previous;clearTouchAnchor();if(fingers.size<2)twoFinger=null;if(!fingers.size)c.enableInputs=!edgeActive();}
+ function releaseTouch(e){if(!fingers.has(e.pointerId))return;flushTouch();fingers.delete(e.pointerId);previous=measure();touchMidpoint=previous;clearTouchAnchor();if(fingers.size<2)twoFinger=null;if(!fingers.size)c.enableInputs=!busActive()&&!edgeActive();}
  for(const event of ['pointerup','pointercancel','lostpointercapture'])touchSurface.addEventListener(event,e=>{if(fingers.has(e.pointerId)){e.stopPropagation();releaseTouch(e);}});
  window.addEventListener('blur',clearTouch);
  document.addEventListener('visibilitychange',()=>{if(document.hidden)clearTouch();});
@@ -715,7 +717,7 @@ function configureCamera(v){
  const clamp=(n,lo,hi)=>Math.max(lo,Math.min(hi,n));
  function flushWheel(){
    frame=0;
-   if(mode!=='photo'||edgeActive()||v.isDestroyed()){pendingZoom=0;pendingPan=0;return;}
+   if(mode!=='photo'||busActive()||edgeActive()||v.isDestroyed()){pendingZoom=0;pendingPan=0;return;}
    const camera=v.camera;
    // Use a picked surface distance when available, otherwise altitude.
    // Altitude only: no GPU depth-pick readback in the input path.
@@ -731,7 +733,7 @@ function configureCamera(v){
  }
  function enqueue(z,p=0){pendingZoom+=z;pendingPan+=p;if(!frame)frame=requestAnimationFrame(flushWheel);}
  canvas.addEventListener('wheel',e=>{
-   if(mode!=='photo'||edgeActive())return;
+   if(mode!=='photo'||busActive()||edgeActive())return;
    e.preventDefault();e.stopImmediatePropagation();
    if(safariGesture)return;
    v.camera.cancelFlight();if(!fingers.size)c.enableInputs=true;
@@ -744,8 +746,8 @@ function configureCamera(v){
    else enqueue(-dy,dx);
  },{passive:false,capture:true});
  // Safari desktop can deliver GestureEvents instead of ctrl-wheel.
- canvas.addEventListener('gesturestart',e=>{if(mode!=='photo'||edgeActive()||fingers.size||matchMedia('(pointer:coarse)').matches)return;e.preventDefault();safariGesture=true;lastSafariScale=1;v.camera.cancelFlight();},{passive:false});
- canvas.addEventListener('gesturechange',e=>{if(mode!=='photo'||edgeActive()||!safariGesture)return;e.preventDefault();const scale=Number(e.scale);if(scale>0&&Number.isFinite(scale)){enqueue(Math.log(scale/lastSafariScale)*400);lastSafariScale=scale;}},{passive:false});
+ canvas.addEventListener('gesturestart',e=>{if(mode!=='photo'||busActive()||edgeActive()||fingers.size||matchMedia('(pointer:coarse)').matches)return;e.preventDefault();safariGesture=true;lastSafariScale=1;v.camera.cancelFlight();},{passive:false});
+ canvas.addEventListener('gesturechange',e=>{if(mode!=='photo'||busActive()||edgeActive()||!safariGesture)return;e.preventDefault();const scale=Number(e.scale);if(scale>0&&Number.isFinite(scale)){enqueue(Math.log(scale/lastSafariScale)*400);lastSafariScale=scale;}},{passive:false});
  canvas.addEventListener('gestureend',e=>{if(!safariGesture)return;e.preventDefault();safariGesture=false;lastSafariScale=1;},{passive:false});
  window.addEventListener('blur',()=>{safariGesture=false;lastSafariScale=1;});
  v.camera.moveEnd.addEventListener(()=>{if(mode!=='photo')return;const p=v.camera.positionCartographic;if(p)$('locationPill').textContent=Cesium.Math.toDegrees(p.latitude).toFixed(4)+'° N · '+Math.abs(Cesium.Math.toDegrees(p.longitude)).toFixed(4)+'° W';});
@@ -775,7 +777,7 @@ function weatherDescription(code){
 }
 let liveSkyEnabled=true,liveSkyKey='',liveSkyFetchedAt=0,liveSkyAbort=null,liveWeather=null;
 function applyLiveSkyScene(v,weather){
- if(edgeActive())return;
+ if(busActive())return;if(edgeActive())return;
  v.clock.currentTime=Cesium.JulianDate.now();v.clock.shouldAnimate=true;v.clock.multiplier=1;
  if(v.scene.sun)v.scene.sun.show=true;
  if(v.scene.moon)v.scene.moon.show=true;
@@ -786,7 +788,7 @@ function applyLiveSkyScene(v,weather){
  v.scene.fog.enabled=false;
 }
 async function scheduleLiveSky(lon,lat){
- if(edgeActive()||!liveSkyEnabled||mode!=='photo'||!viewer||!Number.isFinite(lon)||!Number.isFinite(lat))return;
+ if(busActive()||edgeActive()||!liveSkyEnabled||mode!=='photo'||!viewer||!Number.isFinite(lon)||!Number.isFinite(lat))return;
  const key=Math.round(lon*10)+':'+Math.round(lat*10),now=Date.now();
  if(key===liveSkyKey&&now-liveSkyFetchedAt<600000)return;
  liveSkyKey=key;liveSkyFetchedAt=now;liveSkyAbort?.abort();
@@ -882,7 +884,7 @@ function buildLivingCity(v,center){
  if(kinds.includes('streetlights'))loadStreetlights(center);
 }
 function scheduleLivingCity(){
- if(edgeActive())return;
+ if(busActive())return;if(edgeActive())return;
  if(!livingCityEnabled||mode!=='photo'||!viewer||priorityFlightActive())return;
  const center=viewCenter();if(!center||center.range>30000)return;
  const key=Math.round(center.lon*100)+':'+Math.round(center.lat*100)+':'+active;
@@ -1083,7 +1085,7 @@ async function sampleTramGround(v){
  }catch(_){}
 }
 function viewTramway(){
- if(edgeActive())stopEdgeExperience();
+ if(busActive())stopBusTour();if(edgeActive())stopEdgeExperience();
  if(skylineTourRunning)stopSkylineTour();
  if(palmDiveRunning)stopPalmDive();
  if(mode!=='photo'||!viewer||photoBusy){status('Enable photorealistic 3D before viewing the Roosevelt Island Tramway.');return;}
@@ -1166,11 +1168,11 @@ async function syncFreshBuildings(){
    viewer.scene.primitives.add(tileset);
   }
   if(generation!==freshBuildingsGeneration)return;
-  freshBuildingsTileset.show=!edgeActive()&&freshBuildingsEnabled&&!priorityFlightActive()&&freshBuildingsVisible(viewer.camera.positionCartographic.height);
+  freshBuildingsTileset.show=!busActive()&&!edgeActive()&&freshBuildingsEnabled&&!priorityFlightActive()&&freshBuildingsVisible(viewer.camera.positionCartographic.height);
   status('Fresh buildings (OSM 2026) on worldwide · newer buildings over photo tiles');
  }catch(e){freshBuildingsLoading=null;console.warn('Cesium OSM Buildings unavailable',e);status('Fresh buildings unavailable on this token/device');}
 }
-function wireFreshBuildings(v){v.camera.moveEnd.addEventListener(()=>{if(freshBuildingsTileset)freshBuildingsTileset.show=!edgeActive()&&freshBuildingsEnabled&&!priorityFlightActive()&&freshBuildingsVisible(v.camera.positionCartographic.height);});}
+function wireFreshBuildings(v){v.camera.moveEnd.addEventListener(()=>{if(freshBuildingsTileset)freshBuildingsTileset.show=!busActive()&&!edgeActive()&&freshBuildingsEnabled&&!priorityFlightActive()&&freshBuildingsVisible(v.camera.positionCartographic.height);});}
 async function installFreshLandmarks(v,tileset){
  if(!v||!tileset)return;
  try{
@@ -1236,7 +1238,7 @@ async function installFreshLandmarks(v,tileset){
 }
 function setStartupCamera(v){const p=places[START_PLACE];v.camera.viewBoundingSphere(new Cesium.BoundingSphere(Cesium.Cartesian3.fromDegrees(p[1],p[2]),200),new Cesium.HeadingPitchRange(-.45,-.8,Math.max(650,1200*Math.pow(2,16-p[3]))));}
 let tileRecoveryAttempts=0,lastPhotoToken='',lastPhotoError='';
-async function photo(provided,{automatic=false,recovery=false}={}){if(photoBusy)return;if(edgeActive())stopEdgeExperience();const token=typeof provided==='string'?provided:($('ionToken').value.trim()||configuredToken||lastPhotoToken);if(!token){$('modalStatus').textContent='Enter a scoped Cesium ion token.';return}lastPhotoToken=token;if(!recovery)tileRecoveryAttempts=0;photoBusy=true;photoWarming=true;clearTimeout(roadTimer);clearTimeout(poiTimer);roadAbort?.abort();poiAbort?.abort();$('startCesium').disabled=true;$('modalStatus').textContent='Connecting to photo-textured 3D tiles…';chip('CONNECTING PHOTO 3D');try{await loadCesium();Cesium.Ion.defaultAccessToken=token;if(!viewer){$('cesium').hidden=false;viewer=new Cesium.Viewer('cesium',{globe:new Cesium.Globe(Cesium.Ellipsoid.WGS84),baseLayer:false,animation:false,timeline:false,geocoder:false,homeButton:false,navigationHelpButton:false,sceneModePicker:false,baseLayerPicker:false,fullscreenButton:false,infoBox:false,selectionIndicator:false,requestRenderMode:true,maximumRenderTimeChange:Infinity,scene3DOnly:true,shadows:false});viewer.scene.globe.show=true;viewer.useDefaultRenderLoop=false;viewer.scene.requestRenderMode=false;configureCamera(viewer);setStartupCamera(viewer);wirePhotoLabels(viewer);/* Simulated cars removed: movement/physics inaccurate. */wireLiveSky(viewer);wireLivingCity(viewer);wireFreshBuildings(viewer);installTramway(viewer);wireShorelineFoam(viewer);startQualityMonitor(viewer);applyGraphics();}
+async function photo(provided,{automatic=false,recovery=false}={}){if(photoBusy)return;if(busActive())stopBusTour();if(edgeActive())stopEdgeExperience();const token=typeof provided==='string'?provided:($('ionToken').value.trim()||configuredToken||lastPhotoToken);if(!token){$('modalStatus').textContent='Enter a scoped Cesium ion token.';return}lastPhotoToken=token;if(!recovery)tileRecoveryAttempts=0;photoBusy=true;photoWarming=true;clearTimeout(roadTimer);clearTimeout(poiTimer);roadAbort?.abort();poiAbort?.abort();$('startCesium').disabled=true;$('modalStatus').textContent='Connecting to photo-textured 3D tiles…';chip('CONNECTING PHOTO 3D');try{await loadCesium();Cesium.Ion.defaultAccessToken=token;if(!viewer){$('cesium').hidden=false;viewer=new Cesium.Viewer('cesium',{globe:new Cesium.Globe(Cesium.Ellipsoid.WGS84),baseLayer:false,animation:false,timeline:false,geocoder:false,homeButton:false,navigationHelpButton:false,sceneModePicker:false,baseLayerPicker:false,fullscreenButton:false,infoBox:false,selectionIndicator:false,requestRenderMode:true,maximumRenderTimeChange:Infinity,scene3DOnly:true,shadows:false});viewer.scene.globe.show=true;viewer.useDefaultRenderLoop=false;viewer.scene.requestRenderMode=false;configureCamera(viewer);setStartupCamera(viewer);wirePhotoLabels(viewer);/* Simulated cars removed: movement/physics inaccurate. */wireLiveSky(viewer);wireLivingCity(viewer);wireFreshBuildings(viewer);installTramway(viewer);wireShorelineFoam(viewer);startQualityMonitor(viewer);applyGraphics();}
 if(tiles){viewer.scene.primitives.remove(tiles);tiles=null}tiles=await Cesium.createGooglePhotorealistic3DTileset({maximumScreenSpaceError:Math.max(16,currentGraphics().sse),cacheBytes:currentGraphics().cache*1048576,maximumCacheOverflowBytes:currentGraphics().overflow*1048576});viewer.scene.primitives.add(tiles);installFreshLandmarks(viewer,tiles);if(map){for(const marker of poiMarkers)marker.remove();poiMarkers=[];map.remove();map=null;ready=false;}applyGraphics();applyTileDetail();$('map').hidden=true;$('cesium').hidden=false;mode='photo';$('dataNotice').textContent='';chip('PHOTO 3D ACTIVE');status('Streaming photorealistic tiles.');$('ionToken').value='';modal(false);viewer.useDefaultRenderLoop=true;viewer.resize();if(automatic&&!recovery){active=START_PLACE;viewLighting='day';document.querySelectorAll('.destination').forEach(b=>b.classList.toggle('active',b.dataset.place===START_PLACE));setStartupCamera(viewer);scheduleLiveSky(places[START_PLACE][1],places[START_PLACE][2]);}else jump(active);applyNight();syncFreshBuildings();const startupTiles=tiles;let finished=false;let removeReady;const finish=()=>{if(finished)return;finished=true;removeReady?.();if(tiles!==startupTiles)return;photoWarming=false;if(mode==='photo'){if(qualityChoice==='auto')adaptiveRenderer.reset();if(frameChoice==='auto')frameTarget=refreshCap;applyGraphics();probeRefresh();setTimeout(()=>{if(mode==='photo'&&tiles===startupTiles&&!sceneMoving)schedulePOIs();},1500);}};removeReady=startupTiles.initialTilesLoaded.addEventListener(()=>setTimeout(finish,350));setTimeout(finish,8000);}catch(e){lastPhotoError=e.message||String(e);photoWarming=false;mode='photo';$('map').hidden=true;$('cesium').hidden=false;$('modalStatus').textContent='Photorealistic mode unavailable: '+e.message;chip('PHOTO 3D UNAVAILABLE');status('Photorealistic Cesium ion could not start. Retrying…');modal(true);$('modalStatus').textContent='Configured Cesium ion token was rejected: '+lastPhotoError+' Check token permissions, allowed URLs and quota, then retry.';$('startCesium').textContent='Retry with configured token';}finally{photoBusy=false;$('startCesium').disabled=false}}
 function standard(){if(mode==='photo')return;if(configuredToken||lastPhotoToken)photo(configuredToken||lastPhotoToken,{automatic:true});else modal(true);}
 Object.assign(places,{"london":["London, UK",-0.1276,51.5072,16],"edinburgh":["Edinburgh, UK",-3.1883,55.9533,16],"manchester":["Manchester, UK",-2.2426,53.4808,16],"dublin":["Dublin, Ireland",-6.2603,53.3498,16],"towerbridge":["Tower Bridge, London",-0.0754,51.5055,16],"paris":["Paris, France",2.3522,48.8566,16],"eiffel":["Eiffel Tower, Paris",2.2945,48.8584,16],"lyon":["Lyon, France",4.8357,45.764,16],"amsterdam":["Amsterdam, Netherlands",4.9041,52.3676,16],"brussels":["Brussels, Belgium",4.3517,50.8503,16],"berlin":["Berlin, Germany",13.405,52.52,16],"munich":["Munich, Germany",11.582,48.1351,16],"hamburg":["Hamburg, Germany",9.9937,53.5511,16],"frankfurt":["Frankfurt, Germany",8.6821,50.1109,16],"zurich":["Zurich, Switzerland",8.5417,47.3769,16],"vienna":["Vienna, Austria",16.3738,48.2082,16],"rome":["Rome, Italy",12.4964,41.9028,16],"colosseum":["Colosseum, Rome",12.4922,41.8902,16],"milan":["Milan, Italy",9.19,45.4642,16],"venice":["Venice, Italy",12.3155,45.4408,16],"florence":["Florence, Italy",11.2558,43.7696,16],"barcelona":["Barcelona, Spain",2.1734,41.3851,16],"madrid":["Madrid, Spain",-3.7038,40.4168,16],"lisbon":["Lisbon, Portugal",-9.1393,38.7223,16],"athens":["Athens, Greece",23.7275,37.9838,16],"copenhagen":["Copenhagen, Denmark",12.5683,55.6761,16],"stockholm":["Stockholm, Sweden",18.0686,59.3293,16],"oslo":["Oslo, Norway",10.7522,59.9139,16],"helsinki":["Helsinki, Finland",24.9384,60.1699,16],"prague":["Prague, Czechia",14.4378,50.0755,16],"warsaw":["Warsaw, Poland",21.0122,52.2297,16],"budapest":["Budapest, Hungary",19.0402,47.4979,16],"tallinn":["Tallinn, Estonia",24.7536,59.437,16],"riga":["Riga, Latvia",24.1052,56.9496,16],"vilnius":["Vilnius, Lithuania",25.2797,54.6872,16],"bucharest":["Bucharest, Romania",26.1025,44.4268,16]});
@@ -1289,9 +1291,10 @@ let typedEpoch=0,typedTimer,typedAbort,typedFirst=null;
 function searchNorm(q){return q.normalize('NFKD').replace(/\p{M}/gu,'').toLowerCase().replace(/[^\p{L}\p{N}]/gu,'');}
 function landmarkMatches(q){const n=searchNorm(q);return landmarkAliases.map(p=>({p,score:Math.max(...p.aliases.map(a=>{const x=searchNorm(a);return x===n?1:x.includes(n)&&n.length>=3?.9:similarity(n,x)}))})).filter(x=>x.score>=.72).sort((a,b)=>b.score-a.score);}
 function rememberSearchPoint(p){const key='__search_destination';places[key]=[p.name||'Search destination',p.lon,p.lat,p.zoom||16];active=key;status(places[key][0]);}
-function flySearchPoint(p){if(edgeActive())stopEdgeExperience();if(palmDiveRunning)stopPalmDive();if(skylineTourRunning)stopSkylineTour();if(viewLighting==='stargaze'){viewLighting='day';applyNight();}rememberSearchPoint(p);scheduleLiveSky(p.lon,p.lat);if(mode==='photo'&&viewer){beginPriorityFlight(8000);schedulePriorityFlightEnd(4500);applyTileDetail();viewer.camera.cancelFlight();terrainFlight(p.lon,p.lat,200,new Cesium.HeadingPitchRange(-.45,-.65,1800),1.2);}else if(map){map.stop();map.flyTo({center:[p.lon,p.lat],zoom:16,pitch:tilted?62:0});}else{showFallbackMap([p.name,p.lon,p.lat,16]);}if($('atlasShell').classList.contains('compact'))showPanel(false);}
+function flySearchPoint(p){if(busActive())stopBusTour();if(edgeActive())stopEdgeExperience();if(palmDiveRunning)stopPalmDive();if(skylineTourRunning)stopSkylineTour();if(viewLighting==='stargaze'){viewLighting='day';applyNight();}rememberSearchPoint(p);scheduleLiveSky(p.lon,p.lat);if(mode==='photo'&&viewer){beginPriorityFlight(8000);schedulePriorityFlightEnd(4500);applyTileDetail();viewer.camera.cancelFlight();terrainFlight(p.lon,p.lat,200,new Cesium.HeadingPitchRange(-.45,-.65,1800),1.2);}else if(map){map.stop();map.flyTo({center:[p.lon,p.lat],zoom:16,pitch:tilted?62:0});}else{showFallbackMap([p.name,p.lon,p.lat,16]);}if($('atlasShell').classList.contains('compact'))showPanel(false);}
 function searchButton(root,name,action){const b=document.createElement('button');b.type='button';b.textContent=name;b.onclick=()=>{++typedEpoch;typedAbort?.abort();clearTimeout(typedTimer);root.hidden=true;$('search').value=name;action();};root.append(b);return b;}
 function typedSearch(){const q=$('search').value.trim(),root=$('searchResults'),epoch=++typedEpoch;typedAbort?.abort();clearTimeout(typedTimer);typedFirst=null;root.replaceChildren();root.hidden=!q;if(!q)return;const n=searchNorm(q),seen=new Set();function add(name,action){const key=searchNorm(name);if(seen.has(key))return;seen.add(key);const b=searchButton(root,name,action);if(!typedFirst)typedFirst=b;}
+for(const [key,tour] of Object.entries(AtlasBus.TOURS)){const names=[searchNorm(tour.name+' bus tour'),searchNorm(tour.name+' sightseeing bus')];if(names.some(x=>x===n||n.length>=5&&x.startsWith(n)))add(tour.name+' bus tour',()=>startBusTour(key));}
 if(['edge','edgenyc','theedge','edgeexperience','hudsonyardsedge','observationdeck','30hudsonyards'].some(x=>x===n||n.length>=3&&x.startsWith(n)))add('Edge NYC experience',startEdgeExperience);
 for(const {p} of landmarkMatches(q))add(p.name,()=>flySearchPoint(p));
 const local=Object.entries(places).map(([k,p])=>({k,p,score:searchNorm(p[0]).includes(n)?1:similarity(n,searchNorm(p[0].split(',')[0]))})).filter(x=>x.score>=.72).sort((a,b)=>b.score-a.score).slice(0,8);for(const {k,p} of local)add(p[0],()=>jump(k));
@@ -1325,7 +1328,7 @@ function refreshRoadToggles(){roadsEnabled=freewayEnabled||streetEnabled;toggle(
 $('highwayLabels').onclick=()=>{freewayEnabled=!freewayEnabled;refreshRoadToggles()};
 if($('streetLabels'))$('streetLabels').onclick=()=>{streetEnabled=!streetEnabled;refreshRoadToggles()};
 $('landmarkLabels').onclick=()=>{labelsEnabled=!labelsEnabled;toggle('landmarkLabels',labelsEnabled);if(!labelsEnabled){++poiGeneration;poiAbort?.abort()}updateLabels();if(labelsEnabled)schedulePOIs()};
-document.querySelectorAll('[data-lighting]').forEach(b=>b.onclick=()=>{if(edgeActive())stopEdgeExperience();viewLighting='day';applyNight();if(liveWeather&&viewer)applyLiveSkyScene(viewer,liveWeather);});
+document.querySelectorAll('[data-lighting]').forEach(b=>b.onclick=()=>{if(busActive())stopBusTour();if(edgeActive())stopEdgeExperience();viewLighting='day';applyNight();if(liveWeather&&viewer)applyLiveSkyScene(viewer,liveWeather);});
 $('liveSkyToggle').onclick=()=>{
  liveSkyEnabled=!liveSkyEnabled;
  $('liveSkyToggle').classList.toggle('on',liveSkyEnabled);
@@ -1348,7 +1351,7 @@ $('freshBuildingsToggle').onclick=()=>{
  syncFreshBuildings();
 };
 buildStarCatalog();syncLighting();
-$('openPanel').onclick=()=>showPanel(!$('panel').classList.contains('open'));$('closePanel').onclick=()=>{showPanel(false);$('openPanel').focus({preventScroll:true})};$('perspective').onclick=()=>{if(edgeActive())return;tilted=!tilted;toggle('perspective',tilted);if(mode==='map')map?.easeTo({pitch:tilted?62:0,bearing:tilted?-28:0});else if(viewer){viewer.camera.cancelFlight();viewer.camera.setView({orientation:{heading:viewer.camera.heading,pitch:tilted?-.8:-Math.PI/2,roll:0}})}};
+$('openPanel').onclick=()=>showPanel(!$('panel').classList.contains('open'));$('closePanel').onclick=()=>{showPanel(false);$('openPanel').focus({preventScroll:true})};$('perspective').onclick=()=>{if(busActive())return;if(edgeActive())return;tilted=!tilted;toggle('perspective',tilted);if(mode==='map')map?.easeTo({pitch:tilted?62:0,bearing:tilted?-28:0});else if(viewer){viewer.camera.cancelFlight();viewer.camera.setView({orientation:{heading:viewer.camera.heading,pitch:tilted?-.8:-Math.PI/2,roll:0}})}};
 $('modalClose').onclick=()=>modal(false);$('modalBackdrop').onclick=e=>{if(e.target===$('modalBackdrop'))modal(false)};document.addEventListener('keydown',e=>{if(e.key==='Escape'){if(!$('modalBackdrop').hidden)modal(false);else if($('panel').classList.contains('open')){showPanel(false);$('openPanel').focus({preventScroll:true})}}});$('startCesium').onclick=()=>photo();$('zoomIn').onclick=()=>edgeActive()?undefined:skylineTourRunning?setBinocularMagnification(nextBinocularMagnification(skylineTargetMagnification,.3)):mode==='photo'?viewer?.camera.zoomIn(250):map?.zoomIn();$('zoomOut').onclick=()=>edgeActive()?undefined:skylineTourRunning?setBinocularMagnification(nextBinocularMagnification(skylineTargetMagnification,-.3)):mode==='photo'?viewer?.camera.zoomOut(250):map?.zoomOut();$('reset').onclick=()=>edgeActive()?undefined:mode==='photo'?jump(active):map?.easeTo({bearing:0});let recognition=null,voiceGeneration=0,voiceSearchAbort=null;
 
 function streetNorm(s){return s.normalize('NFKD').replace(/\p{M}/gu,'').toLowerCase().replace(/\bp\s*c\s*h\b/g,'pacific coast highway').replace(/\b(?:avenue|ave|street|st|boulevard|blvd|road|rd|highway|hwy|drive|dr|lane|ln|freeway|fwy)\b/g,'').replace(/[^\p{L}\p{N}]/gu,'');}
@@ -1372,10 +1375,11 @@ function resolveVoiceDestination(q){
 async function worldwideSearch(q,signal){let data;try{const r=await fetch('https://photon.komoot.io/api/?limit=15&q='+encodeURIComponent(q),{signal});if(!r.ok)throw Error('Place search unavailable');data=await r.json();}catch(e){if(signal.aborted)throw e;}if(!data?.features?.length){const r=await fetch('https://geocoding-api.open-meteo.com/v1/search?count=10&name='+encodeURIComponent(q),{signal});if(!r.ok)throw Error('Worldwide search unavailable');const d=await r.json();data={features:(d.results||[]).map(p=>({geometry:{type:'Point',coordinates:[p.longitude,p.latitude]},properties:{name:p.name,state:p.admin1,country:p.country}}))};}return data;}
 function rankWorldwide(q,features){const words=q.toLowerCase().replace(/,/g,' ').split(/\s+/).filter(Boolean);const score=f=>{const p=f.properties||{},name=String(p.name||'').toLowerCase(),context=[p.name,p.city,p.county,p.state,p.country].join(' ').toLowerCase();return words.filter(w=>context.includes(w)).length*4+(q.toLowerCase().startsWith(name)?5:0);};return features.filter(f=>f.geometry?.type==='Point'&&f.properties?.name&&f.geometry.coordinates?.length>=2&&f.geometry.coordinates.every(Number.isFinite)&&Math.abs(f.geometry.coordinates[0])<=180&&Math.abs(f.geometry.coordinates[1])<=90).sort((a,b)=>score(b)-score(a));}
 function cleanDestination(raw){return raw.trim().replace(/^(?:hey atlas[, ]+)?(?:please\s+)?(?:(?:can|could|would) you\s+)?(?:go to|take me to|fly(?: me)? to|navigate to|show me|visit|find|search for|let's go to)\s+/i,'').replace(/\s+please[.!?]*$/i,'').replace(/[.!?]+$/,'').trim();}
-async function voiceNavigate(raw){if(edgeActive())stopEdgeExperience();if(palmDiveRunning)stopPalmDive();if(skylineTourRunning)stopSkylineTour();++cameraNavigationEpoch;
+async function voiceNavigate(raw){if(busActive())stopBusTour();if(edgeActive())stopEdgeExperience();if(palmDiveRunning)stopPalmDive();if(skylineTourRunning)stopSkylineTour();++cameraNavigationEpoch;
  const generation=++voiceGeneration;voiceSearchAbort?.abort();
  const q=cleanDestination(raw);
  if(!q)return;
+ for(const [key,tour] of Object.entries(AtlasBus.TOURS)){if(searchNorm(q)===searchNorm(tour.name+' bus tour')){startBusTour(key);return;}}
  if(['edge','edgenyc','theedge','edgeexperience','hudsonyardsedge','30hudsonyards'].includes(searchNorm(q))){startEdgeExperience();return;}
  const matches=landmarkMatches(q),landmark=matches[0];if(landmark&&landmark.score===1){flySearchPoint(landmark.p);return;}
  const found=resolveVoiceDestination(q);if(found){jump(found);return;}
@@ -1444,7 +1448,7 @@ startupMicrophone();
 function wireShorelineFoam(v){
  const C=Cesium;let entities=[],ctrl=null,cacheKey='',timer=null,epoch=0;
  const clear=()=>{for(const e of entities)v.entities.remove(e);entities=[];};
- const enabled=()=>!edgeActive()&&mode==='photo'&&viewLighting==='day'&&!document.hidden&&!priorityFlightActive()&&v.camera.positionCartographic.height<12000;
+ const enabled=()=>!busActive()&&!edgeActive()&&mode==='photo'&&viewLighting==='day'&&!document.hidden&&!priorityFlightActive()&&v.camera.positionCartographic.height<12000;
  foamClear=clear;
  async function refresh(){
   if(!enabled()){clear();cacheKey='';return;}
@@ -1484,7 +1488,7 @@ function wireShorelineFoam(v){
 function wireCoastalWaves(v){
  const C=Cesium, cache=new Map(), shown=new Map();let timer,controller,epoch=0,metaPromise,material,lastKey='';
  const clear=()=>{++epoch;controller?.abort();clearTimeout(timer);lastKey='';for(const group of shown.values())for(const p of group)v.scene.primitives.remove(p);shown.clear();};
- const enabled=()=>!edgeActive()&&!surfFailed&&mode==='photo'&&viewLighting==='day'&&!document.hidden&&!!tiles&&v.camera.positionCartographic.height<18000;
+ const enabled=()=>!busActive()&&!edgeActive()&&!surfFailed&&mode==='photo'&&viewLighting==='day'&&!document.hidden&&!!tiles&&v.camera.positionCartographic.height<18000;
  function waveMaterial(){
   if(material)return material;
   material=new C.Material({fabric:{type:'AtlasSurf',uniforms:{time:0.0,strength:1.0},source:`
@@ -1673,7 +1677,7 @@ function stopSkylineTour(){
 }
 function skylineRotor(){try{const A=window.AudioContext||window.webkitAudioContext;if(!A)return;const a=new A();skylineAudio=a;a.resume().catch(()=>{});const buffer=a.createBuffer(1,a.sampleRate*2,a.sampleRate),samples=buffer.getChannelData(0);let low=0;for(let i=0;i<samples.length;i++){low=.96*low+.04*(Math.random()*2-1);samples[i]=low;}const noise=a.createBufferSource();noise.buffer=buffer;noise.loop=true;const filter=a.createBiquadFilter();filter.type='lowpass';filter.frequency.value=240;const gain=a.createGain();gain.gain.value=.045;skylineRotorGain=gain;const pulse=a.createOscillator();pulse.frequency.value=13;const depth=a.createGain();depth.gain.value=.025;pulse.connect(depth).connect(gain.gain);noise.connect(filter).connect(gain).connect(a.destination);noise.start();pulse.start();}catch(_){}}
 function startSkylineTour(){
- if(edgeActive())stopEdgeExperience();
+ if(busActive())stopBusTour();if(edgeActive())stopEdgeExperience();
  if(palmDiveRunning)stopPalmDive();
 
  if(skylineTourRunning){stopSkylineTour();return;}
@@ -1748,7 +1752,7 @@ document.addEventListener('visibilitychange',()=>{if(document.hidden&&skylineTou
 let palmDiveFrame=0,palmDiveRunning=false,palmDiveAudio=null;
 function stopPalmDive(){palmDiveRunning=false;cancelAnimationFrame(palmDiveFrame);if(palmDiveAudio){palmDiveAudio.close().catch(()=>{});palmDiveAudio=null;}const b=$('palmDive');if(b){b.textContent='Palm Jumeirah skydiving';b.setAttribute('aria-pressed','false');}}
 function palmWind(){try{const A=window.AudioContext||window.webkitAudioContext;if(!A)return;const a=new A();palmDiveAudio=a;a.resume().catch(()=>{});const buffer=a.createBuffer(1,a.sampleRate*3,a.sampleRate),data=buffer.getChannelData(0);for(let i=0;i<data.length;i++)data[i]=Math.random()*2-1;const source=a.createBufferSource();source.buffer=buffer;source.loop=true;const filter=a.createBiquadFilter();filter.type='lowpass';filter.frequency.value=650;const gain=a.createGain();gain.gain.value=.09;source.connect(filter).connect(gain).connect(a.destination);source.start();return gain;}catch(_){}}
-function startPalmDive(){if(edgeActive())stopEdgeExperience();if(palmDiveRunning){stopPalmDive();return;}if(mode!=='photo'||!viewer||photoBusy){status('Enable photorealistic 3D before starting the Palm Jumeirah experience.');return;}if(skylineTourRunning)stopSkylineTour();++cameraNavigationEpoch;++starFlightEpoch;const v=viewer,C=Cesium;v.camera.cancelFlight();rememberSearchPoint({name:'Palm Jumeirah, Dubai',lon:55.137,lat:25.115,zoom:14});palmDiveRunning=true;const b=$('palmDive');b.textContent='Stop skydiving';b.setAttribute('aria-pressed','true');showPanel(false);const gain=palmWind();let start=0;const frame=now=>{if(!palmDiveRunning||mode!=='photo'||viewer!==v||v.isDestroyed()){stopPalmDive();return;}if(!start)start=now;const elapsed=(now-start)/1000,t=Math.min(1,elapsed/65),smooth=t*t*(3-2*t);const height=4200*(1-smooth)+350*smooth;v.camera.setView({destination:C.Cartesian3.fromDegrees(55.137+.008*smooth,25.115-.006*smooth,height),orientation:{heading:.15*Math.sin(t*Math.PI),pitch:-1.25+.55*smooth,roll:.025*Math.sin(t*12)}});v.scene.requestRender();if(gain)gain.gain.value=.09*(1-.65*t);if(t<1)palmDiveFrame=requestAnimationFrame(frame);else{stopPalmDive();status('Palm Jumeirah virtual skydive complete.');}};v.camera.flyTo({destination:C.Cartesian3.fromDegrees(55.137,25.115,4200),orientation:{heading:0,pitch:-1.25,roll:0},duration:3,complete:()=>{if(palmDiveRunning)palmDiveFrame=requestAnimationFrame(frame);},cancel:()=>stopPalmDive()});status('Palm Jumeirah · Virtual skydiving');}
+function startPalmDive(){if(busActive())stopBusTour();if(edgeActive())stopEdgeExperience();if(palmDiveRunning){stopPalmDive();return;}if(mode!=='photo'||!viewer||photoBusy){status('Enable photorealistic 3D before starting the Palm Jumeirah experience.');return;}if(skylineTourRunning)stopSkylineTour();++cameraNavigationEpoch;++starFlightEpoch;const v=viewer,C=Cesium;v.camera.cancelFlight();rememberSearchPoint({name:'Palm Jumeirah, Dubai',lon:55.137,lat:25.115,zoom:14});palmDiveRunning=true;const b=$('palmDive');b.textContent='Stop skydiving';b.setAttribute('aria-pressed','true');showPanel(false);const gain=palmWind();let start=0;const frame=now=>{if(!palmDiveRunning||mode!=='photo'||viewer!==v||v.isDestroyed()){stopPalmDive();return;}if(!start)start=now;const elapsed=(now-start)/1000,t=Math.min(1,elapsed/65),smooth=t*t*(3-2*t);const height=4200*(1-smooth)+350*smooth;v.camera.setView({destination:C.Cartesian3.fromDegrees(55.137+.008*smooth,25.115-.006*smooth,height),orientation:{heading:.15*Math.sin(t*Math.PI),pitch:-1.25+.55*smooth,roll:.025*Math.sin(t*12)}});v.scene.requestRender();if(gain)gain.gain.value=.09*(1-.65*t);if(t<1)palmDiveFrame=requestAnimationFrame(frame);else{stopPalmDive();status('Palm Jumeirah virtual skydive complete.');}};v.camera.flyTo({destination:C.Cartesian3.fromDegrees(55.137,25.115,4200),orientation:{heading:0,pitch:-1.25,roll:0},duration:3,complete:()=>{if(palmDiveRunning)palmDiveFrame=requestAnimationFrame(frame);},cancel:()=>stopPalmDive()});status('Palm Jumeirah · Virtual skydiving');}
 $('palmDive').onclick=startPalmDive;
 document.addEventListener('keydown',e=>{if(e.key==='Escape')stopPalmDive();});
 $('cesium').addEventListener('pointerdown',()=>{if(palmDiveRunning){stopPalmDive();viewer?.camera.cancelFlight();}},{capture:true});
@@ -1756,6 +1760,7 @@ document.addEventListener('visibilitychange',()=>{if(document.hidden)stopPalmDiv
 
 function showEdgeNotice(message){const el=$('edgeLaunchNotice');el.textContent=message;el.hidden=!message;}
 function startEdgeExperience(){
+ if(busActive())stopBusTour();
  if(edgeActive()){stopEdgeExperience();return;}
  showEdgeNotice('');
  if(!window.AtlasEdge||mode!=='photo'||!viewer||!tiles||photoBusy){
@@ -1796,5 +1801,23 @@ function stopEdgeExperience(){
  }
 }
 $('edgeExperience').onclick=startEdgeExperience;
+function startBusTour(key){
+ const notice=$('busNotice');notice.hidden=true;
+ if(busActive())stopBusTour();
+ if(mode!=='photo'||!viewer||!tiles||photoBusy){notice.textContent=photoBusy?'The 3D map is loading. Try again shortly.':'Enable photorealistic 3D to start a bus tour.';notice.hidden=false;if(!photoBusy){modal(true);$('modalStatus').textContent='Bus tours require the existing photorealistic map.';}return;}
+ if(edgeActive())stopEdgeExperience();if(palmDiveRunning)stopPalmDive();if(skylineTourRunning)stopSkylineTour();
+ ++cameraNavigationEpoch;++starFlightEpoch;++sceneStageEpoch;++poiGeneration;++roadGeneration;
+ clearTimeout(roadTimer);clearTimeout(poiTimer);roadAbort?.abort();poiAbort?.abort();trafficAbort?.abort();liveSkyAbort?.abort();livingCityAbort?.abort();endPriorityFlight();viewer.camera.cancelFlight();
+ const priorLighting=viewLighting;viewLighting='day';applyNight();syncLighting();clearRoads();clearLivingCity();if(photoLabels)photoLabels.show=false;if(freshBuildingsTileset)freshBuildingsTileset.show=false;
+ const ui={hud:$('busHud'),title:$('busTitle'),subtitle:$('busSubtitle'),exit:$('busExit'),toggle:$('busToggle'),rate:$('busRate'),view:$('busView'),reset:$('busReset'),hint:$('busHint'),progress:$('busProgress'),stop:$('busStop'),speed:$('busSpeed')};
+ const session=new AtlasBus.Experience({C:Cesium,viewer,ui,key,onExit:stopBusTour,onStreamChange:applyTileDetail});session.priorLighting=priorLighting;busSession=session;
+ document.body.classList.add('bus-touring');showPanel(false);session.start();applyGraphics();
+}
+function stopBusTour(){
+ const session=busSession;if(!session)return;busSession=null;session.destroy();document.body.classList.remove('bus-touring');viewLighting=session.priorLighting;applyGraphics();
+ if(viewer&&mode==='photo'&&!viewer.isDestroyed()){applyNight();syncLighting();syncFreshBuildings();updateLabels();schedulePOIs();livingCityKey='';scheduleLivingCity();liveSkyKey='';const p=viewCenter();if(p)scheduleLiveSky(p.lon,p.lat);}
+}
+document.querySelectorAll('[data-bus]').forEach(b=>b.onclick=()=>startBusTour(b.dataset.bus));
+
 })();
 
