@@ -1,5 +1,6 @@
 const {test,expect}=require('@playwright/test');
 test('upper deck bus loads real glTF, follows the road and restores camera',async({page,baseURL})=>{
+ const errors=[];page.on('pageerror',e=>errors.push(e.message));
  await page.route('**/app.js?*',r=>r.fulfill({body:'',contentType:'application/javascript'}));
  await page.route(url=>['https:','http:'].includes(url.protocol)&&url.origin!==new URL(baseURL).origin,r=>r.abort());
  await page.goto('/',{waitUntil:'domcontentloaded'});
@@ -23,4 +24,5 @@ test('upper deck bus loads real glTF, follows the road and restores camera',asyn
  await page.locator('#busToggle').click();await expect.poll(()=>page.evaluate(()=>busRender.bus.speed),{timeout:10000}).toBeLessThan(.05);
  await page.locator('#busExit').click();await expect(page.locator('#busHud')).toBeHidden();
  expect(await page.evaluate(()=>Cesium.Cartesian3.distance(busRender.viewer.camera.positionWC,busRender.before))).toBeLessThan(.01);
+ expect(errors).toEqual([]);
 });
