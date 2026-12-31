@@ -18,7 +18,7 @@ test('Edge is discoverable and gives a useful message when photo 3D is unavailab
  await expect(page.locator('#edgeHud')).toBeHidden();
 });
 
-test('Edge joystick, keyboard, looking, time controls and exit restore camera state',async({page,baseURL})=>{
+test('Edge joystick, keyboard, looking, fixed daylight and exit restore camera state',async({page,baseURL})=>{
  const errors=[];page.on('pageerror',e=>errors.push(e.message));
  // Use the actual HTML and CSS, loading only the experience (no provider/token).
  await page.route('**/app.js?*',r=>r.fulfill({body:'',contentType:'application/javascript'}));
@@ -28,7 +28,7 @@ test('Edge joystick, keyboard, looking, time controls and exit restore camera st
   const $=id=>document.getElementById(id);
   class V{constructor(x=0,y=0,z=0){Object.assign(this,{x,y,z});}static fromDegrees(x,y,z){return new V(x,y,z)}static fromElements(x,y,z){return new V(x,y,z)}static clone(v){return new V(v.x,v.y,v.z)}}
   class Color{constructor(...v){this.v=v;}static clone(c){return new Color(...c.v)}static fromCssColorString(c){return new Color(c)}}
-  class Frustum{constructor(){this.fov=1;}}
+  class Frustum{constructor(){this.fov=1;this.near=1;}}
   class Shader{constructor(options){this.options=options;this.uniforms={};}setUniform(n,v){this.uniforms[n]=v;}destroy(){this.destroyed=true;}}
   const C={Cartesian3:V,Cartographic:{fromCartesian:v=>({height:v.z})},
    Matrix4:{IDENTITY:{},clone:v=>v,multiplyByPoint:(m,p)=>new V(m.origin.x+p.x,m.origin.y+p.y,m.origin.z+p.z)},
@@ -47,7 +47,7 @@ test('Edge joystick, keyboard, looking, time controls and exit restore camera st
    skyAtmosphere:{show:false,brightnessShift:.1,saturationShift:.2,hueShift:.03},skyBox:{show:true},sun:{show:true},moon:{show:false},fog:{enabled:false},backgroundColor:new Color('day'),requestRender(){}};
   const originalShader={},tiles={customShader:originalShader,tilesLoaded:false,isDestroyed:()=>false};
   const viewer={camera,scene,clock:{currentTime:new Date(),shouldAnimate:true,multiplier:1},isDestroyed:()=>false,entities:{add:o=>(entities.add(o),o),remove:o=>entities.delete(o)}};
-  const ui={hud:$('edgeHud'),joystick:$('edgeJoystick'),knob:$('edgeKnob'),time:$('edgeTime'),hint:$('edgeHint'),loading:$('edgeLoading'),exit:$('edgeExit'),reset:$('edgeReset'),motion:$('edgeMotion'),lighting:[...document.querySelectorAll('[data-edge-lighting]')]};
+  const ui={hud:$('edgeHud'),joystick:$('edgeJoystick'),knob:$('edgeKnob'),hint:$('edgeHint'),loading:$('edgeLoading'),exit:$('edgeExit'),reset:$('edgeReset'),motion:$('edgeMotion')};
   document.body.classList.add('edge-walking');
   const edge=new AtlasEdge.Experience({viewer,tiles,C,ui,onExit:()=>{edge.destroy();document.body.classList.remove('edge-walking');},onWarning:()=>{}});
   window.edgeTest={edge,viewer,tiles,originalShader,entities,previous};
@@ -84,20 +84,18 @@ test('Edge joystick, keyboard, looking, time controls and exit restore camera st
  const heading=await page.evaluate(()=>window.edgeTest.edge.heading);
  const viewport=page.viewportSize();await page.mouse.move(viewport.width*.5,viewport.height*.45);await page.mouse.down();await page.mouse.move(viewport.width*.68,viewport.height*.5,{steps:4});await page.mouse.up();
  await expect.poll(()=>page.evaluate(()=>window.edgeTest.edge.heading)).not.toBe(heading);
- await page.getByRole('button',{name:'Night',exact:true}).click();
- await expect(page.locator('#edgeTime')).toContainText('Night');
- expect(await page.evaluate(()=>window.edgeTest.tiles.customShader.uniforms.u_darkness)).toBe(1);
- expect(await page.evaluate(()=>({windows:window.edgeTest.tiles.customShader.uniforms.u_windows,sky:window.edgeTest.viewer.scene.skyAtmosphere.brightnessShift}))).toEqual({windows:1,sky:-.62});
- await page.getByRole('button',{name:'Day',exact:true}).click();
- expect(await page.evaluate(()=>window.edgeTest.tiles.customShader===window.edgeTest.originalShader)).toBe(true);
- expect(await page.evaluate(()=>window.edgeTest.viewer.scene.skyAtmosphere.brightnessShift)).toBe(0);
- await page.getByRole('button',{name:'Sunset',exact:true}).click();
- await expect(page.locator('#edgeTime')).toContainText('Sunset');
+ await expect(page.locator('.edge-daylight')).toHaveText('Daylight');
+ await expect(page.locator('#edgeHud [data-edge-lighting]')).toHaveCount(0);
+ expect(await page.evaluate(()=>{const t=window.edgeTest;return {clear:t.tiles.customShader===undefined,sky:t.viewer.scene.skyAtmosphere.brightnessShift,day:t.viewer.clock.currentTime.getUTCHours(),animate:t.viewer.clock.shouldAnimate,near:t.viewer.camera.frustum.near};})).toEqual({clear:true,sky:0,day:17,animate:false,near:3});
+ await page.evaluate(()=>{const e=window.edgeTest.edge;const t=AtlasEdge.look(e.lookHeading,e.lookPitch,100000,100000);e.lookHeading=t.heading;e.lookPitch=t.pitch;});
+ await expect.poll(()=>page.evaluate(()=>Math.abs(window.edgeTest.edge.heading-(AtlasEdge.DECK.heading+AtlasEdge.VIEW.yaw)))).toBeLessThan(.005);
+ expect(await page.evaluate(()=>window.edgeTest.edge.pitch>=AtlasEdge.VIEW.minPitch)).toBe(true);
  await page.getByRole('button',{name:'Reset view'}).click();
  expect(await page.evaluate(()=>window.edgeTest.edge.position)).toEqual(start);
  await page.getByRole('button',{name:'Exit',exact:true}).click();
  await expect(page.locator('#edgeHud')).toBeHidden();
  expect(await page.evaluate(()=>window.edgeTest.viewer.scene.skyAtmosphere.brightnessShift)).toBe(.1);
+ expect(await page.evaluate(()=>window.edgeTest.viewer.camera.frustum.near)).toBe(1);
  expect(await page.evaluate(()=>{const t=window.edgeTest;return t.viewer.scene.screenSpaceCameraController.enableInputs&&t.tiles.customShader===t.originalShader&&t.entities.size===0&&t.viewer.camera.positionWC.x===t.previous.x;})).toBe(true);
  expect(errors).toEqual([]);
 });

@@ -17,7 +17,7 @@ const START_PLACE='downtown'; // AerialView always starts in Downtown Los Angele
 let map,viewer,tiles,mode='map',active=START_PLACE,tilted=true,ready=false;
 let edgeSession=null;
 function edgeActive(){return !!edgeSession;}
-function edgeDark(){return edgeSession?edgeSession.windows>.20:!!(liveWeather&&liveWeather.is_day===0);}
+function edgeDark(){return !edgeActive()&&!!(liveWeather&&liveWeather.is_day===0);}
 
 const featuredLandmarks=[["queenmary","Queen Mary",-118.1901,33.7527],["aquarium","Aquarium of the Pacific",-118.1964,33.7621],["pyramid","Walter Pyramid",-118.1164,33.7875],["garden","Earl Burns Miller Japanese Garden",-118.1221,33.7858],["lbcivic","Long Beach Civic Center",-118.1991,33.7682],["lbcc","Long Beach Convention Center",-118.1876,33.7646],["shoreline","Shoreline Village",-118.1893,33.7597],["lbairport","Long Beach Airport",-118.1517,33.8177],["molaa","Museum of Latin American Art",-118.1784,33.7724],["rancholos","Rancho Los Alamitos",-118.1056,33.7778],["disneyhall","Walt Disney Concert Hall",-118.2491,34.0553],["broad","The Broad",-118.25,34.0544],["cityhall","Los Angeles City Hall",-118.243,34.0537],["unionstation","Union Station",-118.2365,34.0562],["crypto","Crypto.com Arena",-118.2673,34.043],["dodger","Dodger Stadium",-118.24,34.0739],["getty","Getty Center",-118.4741,34.078],["hollywoodsign","Hollywood Sign",-118.3215,34.1341],["lacma","Los Angeles County Museum of Art",-118.3592,34.0639],["smthird","Third Street Promenade",-118.4974,34.0164],["smplace","Santa Monica Place",-118.4944,34.0137],["uciarts","UCI Claire Trevor School of the Arts",-117.8428,33.649],["aldrich","Aldrich Park",-117.8427,33.6461],["greatpark","Great Park",-117.7259,33.6852],["irvinestation","Irvine Transportation Center",-117.7322,33.6569],["rosebowl","Rose Bowl Stadium",-118.1676,34.1613],["sofi","SoFi Stadium",-118.339,33.9535]];
 for(const [key,name,lon,lat] of featuredLandmarks)places[key]=[name,lon,lat,17];
@@ -578,7 +578,7 @@ function configureCamera(v){
  const canvas=v.scene.canvas;
  canvas.style.touchAction='none';
  canvas.addEventListener('contextmenu',e=>e.preventDefault());
- // Touch gestures are handled separately from desktop mouse controls.
+ // Primary mouse and touch pans share the same frame-coalesced camera path.
  const fingers=new Map();let touchFrame=0,panX=0,panY=0,zoomDelta=0,tiltDelta=0,turnDelta=0,previous=null,twoFinger=null,touchMidpoint=null;
  const measure=()=>{const [a,b]=[...fingers.values()];return b?{x:(a.x+b.x)/2,y:(a.y+b.y)/2,d:Math.max(8,Math.hypot(b.x-a.x,b.y-a.y)),angle:Math.atan2(b.y-a.y,b.x-a.x)}:a?{x:a.x,y:a.y}:null;};
  let cachedAnchor=null,cachedAnchorAt=null;
@@ -650,9 +650,10 @@ function configureCamera(v){
  const tourOwnsTouch=()=>document.body.classList.contains('skyline-touring')||document.getElementById('palmDive')?.getAttribute('aria-pressed')==='true';
  touchSurface.addEventListener('pointerdown',e=>{
    if(mode!=='photo'||edgeActive()||e.target!==canvas)return;
-   if(e.pointerType!=='touch'){v.camera.cancelFlight();if(!fingers.size)c.enableInputs=true;return;}
+   const primaryMouse=e.pointerType==='mouse'&&e.button===0&&!e.ctrlKey&&!e.shiftKey&&!e.altKey&&!e.metaKey;
+   if(e.pointerType!=='touch'&&!primaryMouse){v.camera.cancelFlight();if(!fingers.size)c.enableInputs=true;return;}
    if(tourOwnsTouch())return;
-   // Stop Cesium's native controller seeing touch pointers at all: its
+   // Stop Cesium's native controller seeing pan pointers at all: its
    // LEFT_DRAG rotate/inertia must never turn a one-finger pan into a
    // rotation. Custom handling below is the only touch camera path.
    e.preventDefault();e.stopPropagation();
@@ -842,40 +843,8 @@ function clearLivingCity(){
  if(livingPoints)livingPoints.removeAll();
  livingActors=[];streetlightPoints=[];trafficLightPoints=[];
 }
-async function loadEdgeStreetlights(center,session,ctrl){
- const scene=viewer.scene;
- if(!scene.sampleHeightSupported||typeof scene.sampleHeight!=='function')return;
- const located=center.lat.toFixed(5)+','+center.lon.toFixed(5);
- const query='[out:json][timeout:8];node(around:2200,'+located+')[highway=street_lamp];out 180;way(around:2200,'+located+')[highway~"^(primary|secondary|tertiary|residential)$"];out geom 60;';
- try{
-  const response=await fetch('https://overpass-api.de/api/interpreter',{method:'POST',body:new URLSearchParams({data:query}),signal:ctrl.signal});
-  if(!response.ok)throw Error('Streetlight data unavailable');
-  const data=await response.json(),candidates=AtlasEdge.streetlightCandidates(data.elements),ground=AtlasEdge.DECK.fallbackHeight-AtlasEdge.DECK.aboveStreet;
-  let cursor=0;
-  // Sample only resident road surfaces, at most one per animation frame,
-  // never block initial streaming or walking, and never force tile downloads.
-  const populate=()=>{
-   if(ctrl.signal.aborted||edgeSession!==session||!livingCityEnabled||!livingPoints||cursor>=candidates.length)return;
-   if(session.moving||session.loading||session.windows<=.20){requestAnimationFrame(populate);return;}
-   const p=candidates[cursor++];
-   try{
-    const height=scene.sampleHeight(Cesium.Cartographic.fromDegrees(p.lon,p.lat));
-    if(Number.isFinite(height)&&Math.abs(height-ground)<32){
-     const point=livingPoints.add({position:Cesium.Cartesian3.fromDegrees(p.lon,p.lat,height+5.5),
-      color:Cesium.Color.fromCssColorString('#ffd69a').withAlpha(.84),pixelSize:2.5,
-      scaleByDistance:new Cesium.NearFarScalar(400,1.15,6500,.45),
-      translucencyByDistance:new Cesium.NearFarScalar(400,1,9000,.18),show:edgeDark()});
-     streetlightPoints.push(point);scene.requestRender();
-    }
-   }catch(_){}
-   if(cursor<candidates.length)requestAnimationFrame(populate);
-  };
-  requestAnimationFrame(populate);
- }catch(e){if(e.name!=='AbortError')console.warn('Edge streetlights unavailable',e);}
-}
 async function loadStreetlights(center){
  livingCityAbort?.abort();const ctrl=new AbortController();livingCityAbort=ctrl;
- if(edgeSession)return loadEdgeStreetlights(center,edgeSession,ctrl);
  const query='[out:json][timeout:8];way(around:1300,'+center.lat.toFixed(5)+','+center.lon.toFixed(5)+')[highway~"^(motorway|trunk|primary|secondary|tertiary|residential)$"];out geom 180;';
  try{
    const response=await fetch('https://overpass-api.de/api/interpreter',{method:'POST',body:new URLSearchParams({data:query}),signal:ctrl.signal});
@@ -1803,8 +1772,8 @@ function startEdgeExperience(){
  viewer.camera.cancelFlight();endPriorityFlight();
  clearRoads();clearLivingCity();if(photoLabels)photoLabels.show=false;if(freshBuildingsTileset)freshBuildingsTileset.show=false;
  const priorActive=active;active='manhattan';
- const ui={hud:$('edgeHud'),joystick:$('edgeJoystick'),knob:$('edgeKnob'),time:$('edgeTime'),hint:$('edgeHint'),loading:$('edgeLoading'),exit:$('edgeExit'),reset:$('edgeReset'),motion:$('edgeMotion'),lighting:[...document.querySelectorAll('[data-edge-lighting]')]};
- const session=new AtlasEdge.Experience({viewer,tiles,C:Cesium,ui,onExit:stopEdgeExperience,onStreamChange:()=>{applyTileDetail();if(edgeSession&&!edgeSession.loading&&!edgeSession.moving&&edgeSession.windows>.20&&!edgeSession.lightsStarted&&livingCityEnabled){edgeSession.lightsStarted=true;livingCityKey='';buildLivingCity(viewer,{lon:AtlasEdge.DECK.lon,lat:AtlasEdge.DECK.lat,range:3500});}},onWarning:message=>{ui.hint.textContent=message;}});
+ const ui={hud:$('edgeHud'),joystick:$('edgeJoystick'),knob:$('edgeKnob'),hint:$('edgeHint'),loading:$('edgeLoading'),exit:$('edgeExit'),reset:$('edgeReset'),motion:$('edgeMotion')};
+ const session=new AtlasEdge.Experience({viewer,tiles,C:Cesium,ui,onExit:stopEdgeExperience,onStreamChange:applyTileDetail,onWarning:message=>{ui.hint.textContent=message;}});
  session.priorLighting=priorLighting;session.priorActive=priorActive;
  edgeSession=session;
  $('edgeExperience').setAttribute('aria-pressed','true');
@@ -1813,7 +1782,7 @@ function startEdgeExperience(){
   session.start();applyGraphics();
   $('edgeJoystick').focus({preventScroll:true});
   
-  status('Edge NYC · Free walking on a virtual observation deck');
+  status('Edge NYC · Daylight skyline from a standing observation deck');
  }catch(e){console.warn('Edge experience unavailable',e);stopEdgeExperience();showPanel(true);showEdgeNotice('The 3D deck could not start on this device. Try again.');}
 }
 function stopEdgeExperience(){

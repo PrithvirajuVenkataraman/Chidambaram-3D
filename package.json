@@ -5,7 +5,8 @@
     "test:browser": "playwright test"
   },
   "devDependencies": {
-    "@playwright/test": "^1.51.1"
+    "@playwright/test": "^1.51.1",
+    "cesium": "1.132.0"
   },
   "engines": {
     "node": "26.x"

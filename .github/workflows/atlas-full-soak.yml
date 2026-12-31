@@ -1,0 +1,44 @@
+name: Atlas 60-minute soak
+on:
+  workflow_dispatch:
+  push:
+    branches: [qa/atlas-no-skipped-tests]
+concurrency:
+  group: atlas-soak-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  sustained:
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - project: chromium
+            browser: chromium
+          - project: firefox
+            browser: firefox
+          - project: webkit
+            browser: webkit
+          - project: android-emulated
+            browser: chromium
+          - project: ios-emulated
+            browser: webkit
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/setup-node@v7.2.0
+        with:
+          node-version: '26.15.1'
+      - run: npm install
+      - run: npx playwright install --with-deps ${{ matrix.browser }}
+      - run: xvfb-run -a npm run test:browser -- tests/browser/soak.spec.js --project=${{ matrix.project }}
+        env:
+          ATLAS_SOAK: '1'
+          ATLAS_SOFTWARE_GL: '1'
+          LIBGL_ALWAYS_SOFTWARE: '1'
+      - uses: actions/upload-artifact@v7.0.2
+        if: always()
+        with:
+          name: soak-${{ matrix.project }}
+          path: test-results/
+          if-no-files-found: ignore
