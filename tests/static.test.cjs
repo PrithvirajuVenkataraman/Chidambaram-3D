@@ -274,13 +274,13 @@ test('Edge walking is bounded, heading-relative and frame-rate independent',()=>
   for(const heading of [0,Math.PI/2,Math.PI,Math.PI*1.5,2.28]){
     let p={...edge.DECK.start};
     for(let i=0;i<500;i++){p=edge.walk(p,heading,0,1,.05);assert.ok(edge.contains(p),'inside virtual railing');}
-    assert.ok(Math.hypot(p.x-edge.DECK.start.x,p.y-edge.DECK.start.y)>4,'can reach deck boundary');
+    assert.ok(Math.hypot(p.x-edge.DECK.start.x,p.y-edge.DECK.start.y)>2,'can reach deck boundary');
   }
   assert.ok(edge.contains(edge.bound({x:1e6,y:-1e6})));
   assert.deepEqual(edge.bound({x:NaN,y:0}),edge.DECK.start);
   assert.deepEqual(edge.joystick(0,-400,50),{right:0,forward:1});
   assert.deepEqual(edge.joystick(1,1,50),{right:0,forward:0});
-  assert.ok(Math.abs(edge.look(0,0,0,1000).pitch+1.54)<1e-9);
+  assert.equal(edge.look(edge.DECK.heading,0,0,1000).pitch,edge.VIEW.minPitch);
   const path=steps=>{let p={...edge.DECK.start};for(let i=0;i<steps;i++)p=edge.walk(p,2.28,0,1,1/steps);return p;};
   assert.ok(Math.hypot(path(30).x-path(60).x,path(30).y-path(60).y)<1e-9);
 });
@@ -289,34 +289,27 @@ test('Edge height calibration rejects implausible and inconsistent samples',()=>
   assert.equal(edge.calibratedHeight([291,344,310]),edge.DECK.fallbackHeight);
   assert.equal(edge.calibratedHeight([314,315,316]),315.3);
 });
-test('Edge lighting presets and live local solar state',()=>{
-  const noon=new Date('2026-06-21T17:00:00Z'),midnight=new Date('2026-06-21T05:00:00Z');
-  assert.ok(edge.solarElevation(noon)>60);
-  assert.ok(edge.solarElevation(midnight)<-20);
-  assert.equal(edge.lightSettings('local',noon).darkness,0);
-  assert.equal(edge.lightSettings('local',midnight).darkness,1);
-  assert.equal(edge.lightSettings('day',midnight).darkness,0);
-  assert.equal(edge.lightSettings('night',noon).darkness,1);
-  for(const date of [noon,new Date('2026-12-21T18:00:00Z')]){
-    const light=edge.lightSettings('sunset',date);
-    assert.ok(Math.abs(light.elevation-2)<2);
-    assert.equal(light.warm,1);
+test('Edge uses fixed broad daylight independently of local device time',()=>{
+  for(const date of [new Date('2026-06-21T05:00:00Z'),new Date('2026-12-21T18:00:00Z'),new Date('2026-01-01T01:00:00Z')]){
+    const localDay=new Intl.DateTimeFormat('en-CA',{timeZone:'America/New_York',year:'numeric',month:'numeric',day:'numeric'});
+    assert.equal(localDay.format(edge.daylightTime(date)),localDay.format(date));
+    assert.equal(edge.daylightTime(date).getUTCHours(),17);
   }
 });
 test('Edge experience navigation and lighting are isolated from global day-only settings',()=>{
   const module=fs.readFileSync('edge-experience.js','utf8');
   new vm.Script(module);
-  for(const id of ['edgeExperience','edgeHud','edgeJoystick','edgeKnob','edgeTime','edgeExit','edgeReset','edgeMotion','edgeHint'])assert.ok(html.includes('id="'+id+'"'));
-  for(const mode of edge.MODES)assert.ok(html.includes('data-edge-lighting="'+mode+'"'));
+  for(const id of ['edgeExperience','edgeHud','edgeJoystick','edgeKnob','edgeExit','edgeReset','edgeMotion','edgeHint'])assert.ok(html.includes('id="'+id+'"'));
+  assert.ok(!html.includes('data-edge-lighting'));
   assert.ok(html.indexOf('src="./edge-experience.js')<html.indexOf('src="./app.js'));
   assert.ok(js.includes('section.append(catalogNodes.edge)'));
   assert.ok(js.includes('if(edgeActive()){stopEdgeExperience();return;}'));
   assert.ok(js.includes("if(edgeActive())return;const picked=v.scene.pick"));
   assert.ok(module.includes('tiles.customShader=saved.shader'));
   assert.ok(module.includes('screenSpaceCameraController.enableInputs=saved.inputs'));
-  assert.ok(module.includes('createCityLightingShader'));
-  assert.ok(module.includes('dFdx(eye)'));
-  assert.ok(module.includes('distanceFade'));
+  assert.ok(module.includes('this.tiles.customShader=undefined'));
+  assert.ok(!module.includes('CustomShader')&&!module.includes('setLighting('));
+  assert.ok(!js.includes('loadEdgeStreetlights'));
 });
 
 test('Edge refinements prioritize coarse loading, smooth controls and unobstructed standing POV',()=>{
@@ -337,21 +330,19 @@ test('Edge refinements prioritize coarse loading, smooth controls and unobstruct
  assert.ok(html.includes('id="edgeLoading"'));
 });
 
-test('Edge night profile follows solar elevation with natural twilight and stable light candidates',()=>{
- const full=edge.lightingProfile(-18),day=edge.lightingProfile(30),sunset=edge.lightingProfile(2),blue=edge.lightingProfile(-5);
- assert.equal(day.darkness,0);assert.equal(day.windows,0);
- assert.ok(sunset.darkness>0&&sunset.darkness<blue.darkness);
- assert.ok(sunset.warm>blue.warm&&full.windows===1&&full.darkness===1);
- assert.ok(blue.windows>sunset.windows&&full.skyBrightness<blue.skyBrightness);
- assert.equal(edge.lightingProfile(-30,'day').windows,0);
- const nodes=[{type:'node',lon:-74,lat:40.75,tags:{highway:'street_lamp'}},{type:'node',lon:-74,lat:40.75,tags:{highway:'street_lamp'}},{type:'way',geometry:[{lon:-74,lat:40.75},{lon:-73.995,lat:40.75}]}];
- const candidates=edge.streetlightCandidates(nodes,5);
- assert.equal(candidates.length,5);assert.deepEqual(candidates[0],{lon:-74,lat:40.75});
- assert.equal(new Set(candidates.map(p=>p.lon+':'+p.lat)).size,5);
- assert.deepEqual(edge.streetlightCandidates([{type:'node',lon:NaN,lat:0,tags:{highway:'street_lamp'}}]),[]);
- const shader=fs.readFileSync('edge-experience.js','utf8');
- assert.ok(shader.includes('u_windows')&&shader.includes('fwidth(grid)')&&shader.includes('density*u_windows*.39'));
- assert.ok(js.includes('loadEdgeStreetlights')&&js.includes('session.moving||session.loading||session.windows<=.20'));
+test('Edge keeps outward-facing standing panorama bounded on all input paths',()=>{
+  const {heading,pitch}=edge.DECK,{yaw,minPitch,maxPitch}=edge.VIEW;
+  assert.equal(edge.look(heading,pitch,100000,100000).heading,heading+yaw);
+  assert.equal(edge.look(heading,pitch,-100000,-100000).heading,heading-yaw);
+  assert.equal(edge.look(heading,pitch,0,100000).pitch,minPitch);
+  assert.equal(edge.look(heading,pitch,0,-100000).pitch,maxPitch);
+  assert.deepEqual(edge.limitLook(heading+9,-2),{heading:heading+yaw,pitch:minPitch});
+  assert.ok(edge.panoramaFov(2)>Math.PI/2-.1);
+  assert.ok(edge.panoramaFov(.45)>edge.panoramaFov(2));
+  assert.ok(Math.abs(pitch)<.1&&edge.DECK.start.x>0);
+  const module=fs.readFileSync('edge-experience.js','utf8');
+  assert.ok(module.includes('v.camera.frustum.near=3')&&module.includes('v.camera.frustum.near=saved.near'));
+  assert.ok(module.includes('this.world(this.position,DECK.eyeHeight)'));
 });
 
 test('primary desktop pointers use the coalesced pan path without overriding modified mouse controls',()=>{

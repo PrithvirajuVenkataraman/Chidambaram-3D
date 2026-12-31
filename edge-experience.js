@@ -8,11 +8,12 @@
  const DECK=Object.freeze({
   lon:-74.00067,lat:40.75395,aboveStreet:335,
   // Approximate ellipsoid height (street elevation and vertical datum differ).
-  fallbackHeight:312,eyeHeight:2.05,speed:2.2,heading:2.28,
-  vertices:Object.freeze([Object.freeze({x:-18,y:8}),Object.freeze({x:13,y:15}),Object.freeze({x:12,y:-12})]),
-  start:Object.freeze({x:-3,y:7})
+  fallbackHeight:312,eyeHeight:2.05,speed:2.2,heading:2.25,pitch:-.055,
+  // The approximate outward-facing part of the virtual observation deck.
+  vertices:Object.freeze([Object.freeze({x:1,y:3}),Object.freeze({x:11,y:8}),Object.freeze({x:11,y:-8}),Object.freeze({x:5,y:-4})]),
+  start:Object.freeze({x:6,y:1})
  });
- const MODES=['local','day','sunset','night'];
+ const VIEW=Object.freeze({yaw:1.13,minPitch:-.30,maxPitch:.20,landscapeFov:88,portraitFov:96});
  const clamp=(n,a,b)=>Math.min(b,Math.max(a,n));
  const radians=d=>d*Math.PI/180;
  const center={x:DECK.vertices.reduce((s,p)=>s+p.x,0)/3,y:DECK.vertices.reduce((s,p)=>s+p.y,0)/3};
@@ -43,9 +44,17 @@
   const m=Math.max(1,Math.hypot(right,forward)),step=DECK.speed*clamp(dt,0,.1)/m;
   return bound({x:position.x+step*(right*Math.cos(heading)+forward*Math.sin(heading)),y:position.y+step*(forward*Math.cos(heading)-right*Math.sin(heading))});
  }
- function look(heading,pitch,dx,dy){
-  return {heading:((heading+dx*.0035)%(Math.PI*2)+Math.PI*2)%(Math.PI*2),pitch:clamp(pitch-dy*.0035,-1.54,1.25)};
+ function limitLook(heading,pitch){
+  return {heading:clamp(heading,DECK.heading-VIEW.yaw,DECK.heading+VIEW.yaw),pitch:clamp(pitch,VIEW.minPitch,VIEW.maxPitch)};
  }
+ function look(heading,pitch,dx,dy){
+  // Clamp the proposed yaw directly so dragging repeatedly cannot wrap
+  // through the tower or jump between the two panorama limits.
+  return {heading:clamp(heading+dx*.0035,DECK.heading-VIEW.yaw,DECK.heading+VIEW.yaw),
+   pitch:clamp(pitch-dy*.0035,VIEW.minPitch,VIEW.maxPitch)};
+ }
+ function panoramaFov(aspect){return radians(aspect>=1?VIEW.landscapeFov:VIEW.portraitFov);}
+
  function joystick(dx,dy,radius){
   const magnitude=Math.hypot(dx,dy),r=Math.max(1,radius),dead=r*.075;
   if(magnitude<=dead)return {right:0,forward:0};
@@ -70,169 +79,32 @@
   if(valid.length<2||valid.at(-1)-valid[0]>10)return DECK.fallbackHeight;
   return valid[Math.floor(valid.length/2)]+.3;
  }
- // NOAA-style fractional-year solar approximation. Used only for display lighting.
- function solarElevation(date,lon=DECK.lon,lat=DECK.lat){
-  const start=Date.UTC(date.getUTCFullYear(),0,1),day=(date.getTime()-start)/86400000;
-  const gamma=2*Math.PI/365*(day-.5);
-  const decl=.006918-.399912*Math.cos(gamma)+.070257*Math.sin(gamma)-.006758*Math.cos(2*gamma)+.000907*Math.sin(2*gamma)-.002697*Math.cos(3*gamma)+.00148*Math.sin(3*gamma);
-  const eq=229.18*(.000075+.001868*Math.cos(gamma)-.032077*Math.sin(gamma)-.014615*Math.cos(2*gamma)-.040849*Math.sin(2*gamma));
-  const utc=date.getUTCHours()*60+date.getUTCMinutes()+date.getUTCSeconds()/60;
-  const angle=radians(((utc+eq+4*lon)%1440+1440)%1440/4-180),phi=radians(lat);
-  return Math.asin(clamp(Math.sin(phi)*Math.sin(decl)+Math.cos(phi)*Math.cos(decl)*Math.cos(angle),-1,1))*180/Math.PI;
- }
- function localDate(date){
-  const parts=new Intl.DateTimeFormat('en-US',{timeZone:'America/New_York',year:'numeric',month:'numeric',day:'numeric'}).formatToParts(date);
+ // Fixed daytime on the New York calendar date. 17:00 UTC is noon or
+ // early afternoon locally, independent of the visitor's device time zone.
+ function daylightTime(now=new Date()){
+  const parts=new Intl.DateTimeFormat('en-US',{timeZone:'America/New_York',year:'numeric',month:'numeric',day:'numeric'}).formatToParts(now);
   const part=type=>Number(parts.find(p=>p.type===type).value);
-  return Date.UTC(part('year'),part('month')-1,part('day'));
+  return new Date(Date.UTC(part('year'),part('month')-1,part('day'),17));
  }
- function lightSettings(mode,now=new Date()){
-  let date=new Date(now);
-  if(mode!=='local'){
-   const base=localDate(now);
-   if(mode==='day')date=new Date(base+17*3600000);
-   else if(mode==='night')date=new Date(base+5*3600000);
-   else if(mode==='sunset'){
-    // Find the descending +2 degree crossing, including UTC rollover.
-    let best=Infinity;
-    for(let minutes=17*60;minutes<=26*60;minutes+=5){
-     const candidate=new Date(base+minutes*60000),e=solarElevation(candidate);
-     if(solarElevation(new Date(candidate.getTime()+300000))<e&&Math.abs(e-2)<best){best=Math.abs(e-2);date=candidate;}
-    }
-   }
-  }
-  const elevation=solarElevation(date);
-  const profile=lightingProfile(elevation,mode);
-  return {date,elevation,...profile,label:mode==='night'?'Night':elevation<=-8?'Night':elevation<6?'Twilight':'Day'};
- }
- function smoothstep(a,b,x){const t=clamp((x-a)/(b-a),0,1);return t*t*(3-2*t);}
- function lightingProfile(elevation,mode='local'){
-  // Keep daylight photography neutral until the sun is near the horizon.
-  const darkness=mode==='night'?1:mode==='day'?0:1-smoothstep(-12,6,elevation);
-  const warm=mode==='day'||mode==='night'?0:clamp(1-Math.abs(elevation-1.5)/9,0,1);
-  // Window lights emerge during golden hour, independently of sky exposure.
-  const windows=mode==='night'?1:mode==='day'?0:1-smoothstep(-8,5,elevation);
-  return {darkness,warm:mode==='sunset'?1:warm,windows,
-   skyBrightness:darkness?-.62*darkness:0,skySaturation:darkness?-.28*darkness:0,
-   skyHue:warm?-.018*warm:0};
- }
- // Generate restrained light candidates from public mapped lamps, then fill
- // sparse areas with approximate evenly spaced road lights. No private data.
- function streetlightCandidates(elements,limit=120){
-  const result=[],cells=new Set(),distance=(a,b)=>Math.hypot((b.lon-a.lon)*84200,(b.lat-a.lat)*111000);
-  const add=p=>{
-   if(result.length>=limit||!Number.isFinite(p?.lon)||!Number.isFinite(p?.lat))return;
-   const key=Math.round(p.lon*84200/28)+':'+Math.round(p.lat*111000/28);
-   if(cells.has(key))return;cells.add(key);result.push({lon:p.lon,lat:p.lat});
-  };
-  for(const e of elements||[])if(e.type==='node'&&e.tags?.highway==='street_lamp')add(e);
-  const ways=(elements||[]).filter(e=>e.type==='way'&&Array.isArray(e.geometry));
-  for(const way of ways){
-   let remainder=0;
-   for(let i=1;i<way.geometry.length&&result.length<limit;i++){
-    const a=way.geometry[i-1],b=way.geometry[i],length=distance(a,b);
-    if(!Number.isFinite(length)||length<=0)continue;
-    for(let d=remainder;d<length&&result.length<limit;d+=46)add({lon:a.lon+(b.lon-a.lon)*d/length,lat:a.lat+(b.lat-a.lat)*d/length});
-    remainder=(remainder-length%46+46)%46;
-   }
-   if(result.length>=limit)break;
-  }
-  return result;
- }
- // Reusable city shader. Positions and a city-local ENU basis keep the facade
- // grid stable when the camera moves. Derivatives supply normals on photo meshes
- // that do not have glTF NORMAL attributes. Far windows fade to prevent aliasing.
- function createCityLightingShader(C,origin){
-  const frame=C.Transforms.eastNorthUpToFixedFrame(origin);
-  const axis=i=>C.Cartesian3.fromElements(frame[i],frame[i+1],frame[i+2]);
-  return new C.CustomShader({
-   lightingModel:C.LightingModel.UNLIT,
-   uniforms:{
-    u_darkness:{type:C.UniformType.FLOAT,value:0},
-    u_warmth:{type:C.UniformType.FLOAT,value:0},
-    u_windows:{type:C.UniformType.FLOAT,value:0},
-    u_cityOrigin:{type:C.UniformType.VEC3,value:origin},
-    u_cityEast:{type:C.UniformType.VEC3,value:axis(0)},
-    u_cityNorth:{type:C.UniformType.VEC3,value:axis(4)},
-    u_cityUp:{type:C.UniformType.VEC3,value:axis(8)}
-   },
-   fragmentShaderText:`
-    float cityHash(vec3 p){return fract(sin(dot(p,vec3(127.1,311.7,74.7)))*43758.5453);}
-    void fragmentMain(FragmentInput fsInput,inout czm_modelMaterial material){
-      vec3 eye=fsInput.attributes.positionEC;
-      vec3 delta=fsInput.attributes.positionWC-u_cityOrigin;
-      vec3 local=vec3(dot(delta,u_cityEast),dot(delta,u_cityNorth),dot(delta,u_cityUp));
-      vec3 crossN=cross(dFdx(eye),dFdy(eye));
-      vec3 normal=czm_inverseViewRotation*(crossN/max(length(crossN),0.00001));
-      float facade=1.0-smoothstep(.18,.70,abs(dot(normal,u_cityUp)));
-      // Align windows to two dominant urban facade directions. Use a stable
-      // block seed for varying facade widths and floor occupancies.
-      mat2 streetGrid=mat2(.875,.485,-.485,.875);
-      vec2 rotated=streetGrid*local.xy;
-      vec2 localN=streetGrid*vec2(dot(normal,u_cityEast),dot(normal,u_cityNorth));
-      bool eastFace=abs(localN.x)>abs(localN.y);
-      float across=eastFace?rotated.y:rotated.x;
-      float depth=eastFace?rotated.x:rotated.y;
-      vec2 block=floor(vec2(across,depth)/24.0);
-      float building=cityHash(vec3(block,0.0));
-      float width=mix(2.2,4.2,building);
-      float floorHeight=mix(3.1,4.0,building);
-      vec2 grid=vec2(across/width,local.z/floorHeight);
-      vec2 cell=fract(grid);
-      vec2 footprint=fwidth(grid);
-      vec2 aa=clamp(footprint,vec2(.035),vec2(.24));
-      vec2 panel=smoothstep(vec2(.16,.20)-aa,vec2(.16,.20)+aa,cell)*
-        (1.0-smoothstep(vec2(.84,.78)-aa,vec2(.84,.78)+aa,cell));
-      float occupancy=cityHash(vec3(floor(grid),floor(depth/7.0)));
-      float floorLit=cityHash(vec3(block,floor(grid.y)));
-      float density=mix(.20,.68,building)*mix(.55,1.0,floorLit);
-      float windowOn=step(1.0-density*u_windows,occupancy);
-      // At subpixel distances use average emitted energy, not a flickering
-      // checkerboard or a hard cutoff. Details survive in the distant skyline.
-      float resolution=1.0-smoothstep(.40,1.30,max(footprint.x,footprint.y));
-      float glow=mix(density*u_windows*.39,windowOn*panel.x*panel.y,resolution);
-      glow*=facade*smoothstep(8.0,24.0,local.z);
-      float distanceFade=1.0-smoothstep(10000.0,28000.0,length(eye));
-      vec3 photo=material.diffuse;
-      float luma=dot(photo,vec3(.2126,.7152,.0722));
-      // Preserve the photo-derived geometry and contrast. In daylight, no
-      // shader is attached; at night dark surfaces remain deep blue-grey.
-      vec3 night=mix(vec3(luma),photo,.60)*vec3(.105,.135,.20)+vec3(.008,.011,.018);
-      vec3 twilight=photo*vec3(1.04,.89,.78);
-      vec3 lit=mix(photo,twilight,u_warmth*.34);
-      lit=mix(lit,night,u_darkness*.97);
-      vec3 warm=vec3(1.0,.70,.36),neutral=vec3(.83,.91,1.0),amber=vec3(1.0,.44,.15);
-      vec3 lightColor=mix(warm,neutral,smoothstep(.45,.85,building));
-      lightColor=mix(lightColor,amber,step(.93,occupancy)*.32);
-      // Ambient scatter stays subtle; preserve silhouettes instead of a black
-      // horizon. Bright windows use soft highlight roll-off.
-      float haze=smoothstep(1500.0,23000.0,length(eye))*u_darkness;
-      lit=mix(lit,vec3(.038,.052,.078),haze*.50);
-      vec3 emitted=lightColor*glow*distanceFade*(.50+.30*luma);
-      lit+=emitted*(1.0-clamp(lit,0.0,1.0));
-      material.diffuse=clamp(lit,0.0,1.0);
-    }`
-  });
- }
-
  class Experience{
   constructor({viewer,tiles,C,ui,onExit,onWarning,onStreamChange}){
    Object.assign(this,{viewer,tiles,C,ui,onExit,onWarning,onStreamChange});
-   this.position={...DECK.start};this.heading=DECK.heading;this.pitch=-.12;this.height=DECK.fallbackHeight;
-   this.keys=new Set();this.stick={right:0,forward:0};this.velocity={right:0,forward:0};this.lookHeading=this.heading;this.lookPitch=this.pitch;this.mode='local';this.loading=true;this.moving=false;this.sampled=false;this.targetHeight=this.height;
-   this.abort=new AbortController();this.frame=0;this.closed=false;this.lightAt=0;
+   this.position={...DECK.start};this.heading=DECK.heading;this.pitch=DECK.pitch;this.height=DECK.fallbackHeight;
+   this.keys=new Set();this.stick={right:0,forward:0};this.velocity={right:0,forward:0};this.lookHeading=this.heading;this.lookPitch=this.pitch;this.loading=true;this.moving=false;this.sampled=false;this.targetHeight=this.height;
+   this.abort=new AbortController();this.frame=0;this.closed=false;
   }
   start(){
    const {viewer:v,C,tiles}=this,s=v.scene,c=s.screenSpaceCameraController;
-   this.saved={inputs:c.enableInputs,transform:C.Matrix4.clone(v.camera.transform),fov:v.camera.frustum.fov,
+   this.saved={inputs:c.enableInputs,transform:C.Matrix4.clone(v.camera.transform),fov:v.camera.frustum.fov,near:v.camera.frustum.near,
     position:C.Cartesian3.clone(v.camera.positionWC),orientation:{heading:v.camera.heading,pitch:v.camera.pitch,roll:v.camera.roll},
     shader:tiles.customShader,clock:C.JulianDate.clone(v.clock.currentTime),animate:v.clock.shouldAnimate,multiplier:v.clock.multiplier,
     sky:s.skyAtmosphere?.show,skyBrightness:s.skyAtmosphere?.brightnessShift,skySaturation:s.skyAtmosphere?.saturationShift,skyHue:s.skyAtmosphere?.hueShift,skyBox:s.skyBox?.show,sun:s.sun?.show,moon:s.moon?.show,fog:s.fog.enabled,background:C.Color.clone(s.backgroundColor)};
    v.camera.cancelFlight();v.camera.lookAtTransform(C.Matrix4.IDENTITY);c.enableInputs=false;
-   if(v.camera.frustum instanceof C.PerspectiveFrustum)v.camera.frustum.fov=C.Math.toRadians(78);
+   this.setFraming();this.setDaylight();
    this.reframe();this.setCamera();
-   this.ui.hud.hidden=false;this.ui.hint.textContent='Walk with the joystick. Drag to look around.';
+   this.ui.hud.hidden=false;this.ui.hint.textContent='Walk with the joystick. Drag to explore the skyline.';
    this.startedAt=performance.now();this.updateLoading(true);
-   this.bind();this.setLighting('local');
+   this.bind();
    let last=0;
    const tick=now=>{
     if(this.closed)return;
@@ -266,10 +138,18 @@
      this.height=approach(this.height,this.targetHeight,dt,.35);this.reframe();changed=true;
     }
     if(changed)this.setCamera();
-    if(this.mode==='local'&&now-this.lightAt>60000)this.setLighting('local');
     this.frame=requestAnimationFrame(tick);
    };
    this.frame=requestAnimationFrame(tick);
+  }
+  setFraming(){
+   const v=this.viewer,canvas=v.scene.canvas;
+   if(v.camera.frustum instanceof this.C.PerspectiveFrustum){
+    v.camera.frustum.fov=panoramaFov(canvas.clientWidth/Math.max(1,canvas.clientHeight));
+    // Do not let fragments immediately around the standing camera fill
+    // the frame. This does not remove the distant photorealistic buildings.
+    v.camera.frustum.near=3;
+   }
   }
   reframe(){this.transform=this.C.Transforms.eastNorthUpToFixedFrame(this.C.Cartesian3.fromDegrees(DECK.lon,DECK.lat,this.height));}
   world(p,z=0){const C=this.C;return C.Matrix4.multiplyByPoint(this.transform,new C.Cartesian3(p.x,p.y,z),new C.Cartesian3());}
@@ -289,38 +169,21 @@
     if(!v.scene.sampleHeightSupported||typeof v.scene.sampleHeight!=='function')return;
     // Sample already resident geometry once at rest. No forced tile requests,
     // no overlay, and only a small, eased correction to the approximate base.
-    const heights=[DECK.start,{x:4,y:3},{x:8,y:-3}].map(p=>v.scene.sampleHeight(C.Cartographic.fromCartesian(this.world(p))));
+    const heights=[DECK.start,{x:7,y:2},{x:8,y:-2}].map(p=>v.scene.sampleHeight(C.Cartographic.fromCartesian(this.world(p))));
     const result=calibratedHeight(heights);
     if(Number.isFinite(result)&&Math.abs(result-DECK.fallbackHeight)<=8)this.targetHeight=result;
    }catch(e){console.warn('Edge height calibration unavailable',e);}
   }
-  setLighting(mode){
-   if(this.closed||!MODES.includes(mode))return;
-   this.mode=mode;this.lightAt=performance.now();
-   const C=this.C,v=this.viewer,s=v.scene,light=lightSettings(mode),dark=light.darkness;
-   v.clock.currentTime=C.JulianDate.fromDate(light.date);v.clock.shouldAnimate=mode==='local';v.clock.multiplier=1;
-   if(s.skyAtmosphere){s.skyAtmosphere.show=true;s.skyAtmosphere.brightnessShift=light.skyBrightness;s.skyAtmosphere.saturationShift=light.skySaturation;s.skyAtmosphere.hueShift=light.skyHue;}
-   if(s.skyBox)s.skyBox.show=dark<.9;
-   if(s.sun)s.sun.show=light.elevation>-1;
-   if(s.moon)s.moon.show=dark>.15;
-   s.fog.enabled=false;
-   s.backgroundColor=C.Color.fromCssColorString(dark>.83?'#142238':dark>.1?'#6d7899':'#8bb8de');
-   try{
-    if(dark>0||light.warm>0){
-     if(!this.shader)this.shader=createCityLightingShader(C,C.Cartesian3.fromDegrees(DECK.lon,DECK.lat,DECK.fallbackHeight-DECK.aboveStreet));
-     this.shader.setUniform('u_darkness',dark);this.shader.setUniform('u_warmth',light.warm);this.shader.setUniform('u_windows',light.windows);
-     this.tiles.customShader=this.shader;
-    }else this.tiles.customShader=this.saved.shader;
-   }catch(e){
-    this.tiles.customShader=this.saved.shader;
-    this.onWarning('City lighting is unavailable on this device. Sky lighting is still active.');
-    console.warn('Edge lighting unavailable',e);
-   }
-   
-   for(const b of this.ui.lighting)b.setAttribute('aria-pressed',String(b.dataset.edgeLighting===mode));
-   this.ui.time.textContent=new Intl.DateTimeFormat(undefined,{timeZone:'America/New_York',hour:'numeric',minute:'2-digit'}).format(light.date)+' NYC · '+(mode==='sunset'?'Sunset':light.label);
-   this.dark=dark;this.windows=light.windows;
-   this.onStreamChange?.();s.requestRender();
+  setDaylight(){
+   const C=this.C,v=this.viewer,s=v.scene;
+   v.clock.currentTime=C.JulianDate.fromDate(daylightTime());v.clock.shouldAnimate=false;v.clock.multiplier=1;
+   this.tiles.customShader=undefined;
+   if(s.skyAtmosphere){s.skyAtmosphere.show=true;s.skyAtmosphere.brightnessShift=0;s.skyAtmosphere.saturationShift=0;s.skyAtmosphere.hueShift=0;}
+   if(s.skyBox)s.skyBox.show=true;
+   if(s.sun)s.sun.show=true;
+   if(s.moon)s.moon.show=false;
+   s.fog.enabled=false;s.backgroundColor=C.Color.fromCssColorString('#8bb8de');
+   s.requestRender();
   }
   bind(){
    const {ui,viewer:v}=this,signal=this.abort.signal;
@@ -353,8 +216,8 @@
    on(window,'keyup',e=>this.keys.delete(e.key.toLowerCase()));
    on(window,'blur',()=>{clear();stickId=lookId=null;});
    on(document,'visibilitychange',()=>{if(document.hidden){clear();stickId=lookId=null;}});
-   for(const b of ui.lighting)on(b,'click',()=>this.setLighting(b.dataset.edgeLighting));
-   on(ui.reset,'click',()=>{clear();this.position={...DECK.start};this.heading=this.lookHeading=DECK.heading;this.pitch=this.lookPitch=-.12;this.motionBase=null;this.setCamera();});
+   on(window,'resize',()=>{this.setFraming();v.scene.requestRender();});
+   on(ui.reset,'click',()=>{clear();this.position={...DECK.start};this.heading=this.lookHeading=DECK.heading;this.pitch=this.lookPitch=DECK.pitch;this.motionBase=null;this.setCamera();});
    on(ui.exit,'click',this.onExit);
    // Permission is requested only when the visitor selects motion view.
    if(!('DeviceOrientationEvent' in window))ui.motion.hidden=true;
@@ -369,7 +232,7 @@
     if(!this.motionActive||!Number.isFinite(e.alpha)||!Number.isFinite(e.beta))return;
     if(!this.motionBase){this.motionBase={alpha:e.alpha,beta:e.beta,heading:this.heading,pitch:this.pitch};return;}
     const b=this.motionBase,d=((e.alpha-b.alpha+540)%360)-180;
-    this.lookHeading=b.heading-radians(d);this.lookPitch=clamp(b.pitch+radians(e.beta-b.beta),-1.54,1.25);
+    const target=limitLook(this.lookHeading-radians(d),this.lookPitch+radians(e.beta-b.beta));this.lookHeading=target.heading;this.lookPitch=target.pitch;this.motionBase={alpha:e.alpha,beta:e.beta};
    });
   }
   destroy(){
@@ -380,7 +243,6 @@
    if(v.isDestroyed()||!saved)return;
    if(ui.loading)ui.loading.hidden=true;
    if(!tiles.isDestroyed?.())tiles.customShader=saved.shader;
-   this.shader?.destroy();this.shader=null;
    const s=v.scene;s.screenSpaceCameraController.enableInputs=saved.inputs;
    if(s.skyAtmosphere){s.skyAtmosphere.show=saved.sky;s.skyAtmosphere.brightnessShift=saved.skyBrightness;s.skyAtmosphere.saturationShift=saved.skySaturation;s.skyAtmosphere.hueShift=saved.skyHue;}
    if(s.skyBox)s.skyBox.show=saved.skyBox;
@@ -389,10 +251,10 @@
    s.fog.enabled=saved.fog;s.backgroundColor=saved.background;
    v.clock.currentTime=saved.clock;v.clock.shouldAnimate=saved.animate;v.clock.multiplier=saved.multiplier;
    v.camera.lookAtTransform(C.Matrix4.IDENTITY);v.camera.setView({destination:saved.position,orientation:saved.orientation});
-   if(saved.fov&&v.camera.frustum instanceof C.PerspectiveFrustum)v.camera.frustum.fov=saved.fov;
+   if(saved.fov&&v.camera.frustum instanceof C.PerspectiveFrustum){v.camera.frustum.fov=saved.fov;v.camera.frustum.near=saved.near;}
    v.camera.lookAtTransform(saved.transform);
    s.requestRender();
   }
  }
- return {DECK,MODES,WALKABLE,contains,bound,walk,look,joystick,approach,smoothAngle,streamingProfile,calibratedHeight,solarElevation,lightingProfile,lightSettings,streetlightCandidates,createCityLightingShader,Experience};
+ return {DECK,VIEW,WALKABLE,contains,bound,walk,look,limitLook,panoramaFov,joystick,approach,smoothAngle,streamingProfile,calibratedHeight,daylightTime,Experience};
 });

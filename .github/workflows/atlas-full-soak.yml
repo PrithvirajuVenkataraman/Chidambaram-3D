@@ -1,6 +1,11 @@
 name: Atlas 60-minute soak
 on:
   workflow_dispatch:
+  push:
+    branches: [qa/atlas-no-skipped-tests]
+concurrency:
+  group: atlas-soak-${{ github.ref }}
+  cancel-in-progress: true
 jobs:
   sustained:
     runs-on: ubuntu-latest
