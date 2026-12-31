@@ -155,24 +155,34 @@ body.skyline-touring #weatherHud{display:none}
 
 .country-group{margin-bottom:10px}.country-group>.region-group{margin:8px}.country-group>summary{font-size:14px}
 
-/* Dedicated walking HUD. The unobstructed map is the view. */
+/* Edge experience: compact, consistent map controls; no visual deck overlay. */
 body.edge-walking #atlasShell .destination-dock,body.edge-walking #atlasShell .tools,body.edge-walking #atlasShell .location-pill,body.edge-walking #weatherHud,body.edge-walking #atlasShell .topbar{visibility:hidden;pointer-events:none}
 #edgeExperienceEntry .destination{justify-content:space-between;margin:6px 0}
 #edgeLaunchNotice{margin:6px 0 10px;color:#f9d39b;font-size:12px;line-height:1.4}
-#edgeHud[hidden]{display:none}
-#edgeHud{position:absolute;inset:0;z-index:26;pointer-events:none;color:#eef8fb;font:500 13px system-ui,sans-serif}
-.edge-top{position:absolute;top:max(12px,env(safe-area-inset-top));left:max(12px,env(safe-area-inset-left));right:max(12px,env(safe-area-inset-right));display:flex;justify-content:space-between;align-items:flex-start;gap:12px}
-.edge-place,.edge-actions{background:#112a38e8;border:1px solid #62808e96;border-radius:14px;padding:11px 13px;box-shadow:0 5px 24px #0004;backdrop-filter:blur(10px)}
-.edge-place{display:grid;gap:4px}.edge-place strong{font-size:17px}.edge-place small,.edge-place span,.edge-actions small,.edge-walk small{font-size:11px;color:#c2d8e2}.edge-place span{font-variant-numeric:tabular-nums}
-#edgeHud button{pointer-events:auto;min-height:44px;background:#213e4d;color:#f0f7f9;border:1px solid #678595;border-radius:9px;padding:8px 12px;font:650 12px system-ui,sans-serif;touch-action:manipulation}
-#edgeHud button[aria-pressed=true]{background:#a1d6df;color:#112a38;border-color:#bfeaf0}
-#edgeExit{background:#102a38ee!important}
-.edge-bottom{position:absolute;left:max(14px,env(safe-area-inset-left));right:max(14px,env(safe-area-inset-right));bottom:calc(24px + env(safe-area-inset-bottom));display:flex;justify-content:space-between;align-items:flex-end;gap:10px}
-.edge-walk{display:grid;justify-items:center;gap:4px;flex:none}.edge-walk small{background:#112a38d9;padding:4px 10px;border-radius:10px}
-#edgeJoystick{position:relative;border:1px solid #b8dee4ad;border-radius:50%;width:132px;height:132px;box-sizing:border-box;background:#12303fa0;box-shadow:inset 0 0 32px #0004,0 4px 18px #0004;pointer-events:auto;touch-action:none;user-select:none;cursor:grab}
-#edgeJoystick:active{cursor:grabbing}#edgeJoystick:focus-visible{outline:2px solid #bdebf2;outline-offset:3px}
-#edgeKnob{position:absolute;left:50%;top:50%;width:46px;height:46px;border:1px solid #dbf4f6;border-radius:50%;background:#7ab5c6e8;box-shadow:0 3px 12px #0006;transform:translate(-50%,-50%);pointer-events:none}
-.edge-arrow{position:absolute;color:#d6ebef;opacity:.82;font-size:11px;line-height:1;pointer-events:none}.edge-up{top:8px;left:50%;transform:translateX(-50%)}.edge-down{bottom:8px;left:50%;transform:translateX(-50%)}.edge-left{left:8px;top:50%;transform:translateY(-50%)}.edge-right{right:8px;top:50%;transform:translateY(-50%)}
-.edge-actions{display:grid;gap:6px;max-width:320px;min-width:0}.edge-lighting,.edge-secondary{display:flex;gap:4px;pointer-events:auto}.edge-lighting button,.edge-secondary button{flex:1;min-width:0}.edge-actions small{line-height:1.35}.edge-actions small:last-child{color:#a2c3ce}
-@media(max-width:540px){.edge-bottom{left:max(8px,env(safe-area-inset-left));right:max(8px,env(safe-area-inset-right));gap:7px}#edgeJoystick{width:102px;height:102px}#edgeKnob{width:37px;height:37px}.edge-actions{padding:7px;gap:4px;max-width:230px}.edge-lighting,.edge-secondary{gap:3px}#edgeHud button{padding:6px 7px;font-size:11px}.edge-actions small{font-size:10px}.edge-place{padding:9px}.edge-top{left:8px;right:8px}}
-@media(max-height:440px){#edgeJoystick{width:94px;height:94px}#edgeKnob{width:32px;height:32px}.edge-bottom{bottom:calc(12px + env(safe-area-inset-bottom))}.edge-place{padding:6px 9px}.edge-top{top:5px}.edge-actions{padding:6px}.edge-actions #edgeHint{display:none}}
+#edgeHud[hidden],#edgeLoading[hidden]{display:none}
+#edgeHud{position:absolute;inset:0;z-index:26;pointer-events:none;color:#f2f6f8;font:500 13px system-ui,sans-serif}
+.edge-top{position:absolute;top:max(14px,env(safe-area-inset-top));left:max(14px,env(safe-area-inset-left));right:max(14px,env(safe-area-inset-right));display:flex;justify-content:space-between;align-items:flex-start;gap:12px}
+.edge-place,.edge-actions{background:rgba(12,22,30,.93);border:1px solid rgba(181,205,215,.22);border-radius:12px;padding:12px 14px;box-shadow:0 4px 16px #0003}
+.edge-place{display:grid;gap:5px}.edge-title{font-size:19px;font-weight:650;letter-spacing:-.025em}.edge-title span{font-weight:500;color:#a9cdd7}.edge-meta,#edgeTime{font-size:11px;line-height:1.25;color:#c1d2da}.edge-meta span{padding:0 2px;color:#8aabb6}#edgeTime{font-variant-numeric:tabular-nums;color:#e9f0f4}
+#edgeHud button{pointer-events:auto;min-height:44px;background:transparent;color:#e7edf1;border:1px solid transparent;border-radius:7px;padding:8px 11px;font:600 12px system-ui,sans-serif;touch-action:manipulation;white-space:nowrap}
+#edgeHud button:focus-visible,#edgeJoystick:focus-visible{outline:2px solid #a0d5df;outline-offset:3px}
+#edgeHud button[aria-pressed=true]{background:#d9eaee;color:#112a35;border-color:#d9eaee}
+#edgeHud #edgeExit{display:flex;align-items:center;gap:9px;padding:0 12px;background:#0c161eec;border:1px solid #a0b9c34d}#edgeExit span{font-size:19px;font-weight:400;color:#c1d2da;line-height:1}
+#edgeLoading{position:absolute;top:calc(max(14px,env(safe-area-inset-top)) + 112px);left:50%;transform:translateX(-50%);padding:7px 11px;background:#0c161eea;border:1px solid #a0b9c333;border-radius:7px;font-size:11px;color:#e0ebef;white-space:nowrap}
+#edgeLoading::before{content:"";display:inline-block;width:6px;height:6px;border-radius:50%;background:#a2d2da;margin-right:7px;vertical-align:1px}
+.edge-bottom{position:absolute;left:max(20px,env(safe-area-inset-left));right:max(20px,env(safe-area-inset-right));bottom:calc(26px + env(safe-area-inset-bottom));display:flex;justify-content:space-between;align-items:flex-end;gap:12px}
+.edge-walk{display:grid;justify-items:center;gap:7px;flex:none}
+.edge-walk small{color:#e8f0f3;font-size:11px;font-weight:650;text-shadow:0 1px 5px #000,0 1px 5px #000}
+#edgeJoystick{position:relative;border:1px solid rgba(204,225,231,.48);border-radius:50%;width:124px;height:124px;box-sizing:border-box;background:rgba(13,26,35,.72);box-shadow:0 3px 16px #0003;pointer-events:auto;touch-action:none;user-select:none;cursor:grab}
+#edgeJoystick::before{content:"";position:absolute;inset:20%;border:1px solid rgba(209,226,231,.16);border-radius:50%;pointer-events:none}
+#edgeJoystick:active{cursor:grabbing}
+#edgeKnob{position:absolute;left:50%;top:50%;width:43px;height:43px;border:1px solid #e4eef1;border-radius:50%;background:#cedfe5;box-shadow:0 2px 8px #0005;transform:translate(-50%,-50%);pointer-events:none;will-change:transform}
+.edge-mark{position:absolute;background:#c2d1d8a0;pointer-events:none;border-radius:3px}
+.edge-up,.edge-down{width:2px;height:7px;left:50%;transform:translateX(-50%)}.edge-up{top:9px}.edge-down{bottom:9px}
+.edge-left,.edge-right{width:7px;height:2px;top:50%;transform:translateY(-50%)}.edge-left{left:9px}.edge-right{right:9px}
+.edge-actions{display:grid;gap:6px;max-width:318px;min-width:0}.edge-lighting,.edge-secondary{display:flex;gap:3px;pointer-events:auto}
+.edge-lighting{padding:3px;background:#1d303b;border:1px solid #c1dae21c;border-radius:9px}
+.edge-lighting button,.edge-secondary button{flex:1;min-width:0}.edge-secondary button{border-color:#a0b9c32d!important}
+.edge-actions small{font-size:11px;line-height:1.35;color:#c1d2da}.edge-actions .edge-disclaimer{font-size:10px;color:#97aeb9}
+@media(max-width:540px){.edge-bottom{left:max(12px,env(safe-area-inset-left));right:max(12px,env(safe-area-inset-right));gap:8px}#edgeJoystick{width:94px;height:94px}#edgeKnob{width:34px;height:34px}.edge-actions{padding:7px;gap:5px;max-width:230px}.edge-lighting,.edge-secondary{gap:2px}#edgeHud button{padding:6px 7px;font-size:11px}.edge-actions small{font-size:10px}.edge-place{padding:9px 11px}.edge-top{left:12px;right:12px}}
+@media(max-height:440px){#edgeJoystick{width:82px;height:82px}#edgeKnob{width:29px;height:29px}.edge-bottom{bottom:calc(12px + env(safe-area-inset-bottom))}.edge-place{padding:7px 10px}.edge-top{top:6px}.edge-actions{padding:6px}.edge-actions #edgeHint{display:none}#edgeLoading{top:80px}}

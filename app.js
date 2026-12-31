@@ -443,14 +443,15 @@ const adaptiveRenderer=(()=>{
  function cancel(){detach?.();detach=null;observed=null;pending=processing=0;stage='Idle';}
  function observe(t){if(t===observed)return;detach?.();observed=t;pending=processing=failures=0;lastProgress=performance.now();if(!t)return;
  const a=t.loadProgress.addEventListener((p,q)=>{if(p!==pending||q!==processing)lastProgress=performance.now();pending=p;processing=q;});
- let recoveryTimer=null;const b=t.tileFailed.addEventListener(()=>{failures++;if(failures%5===0&&mode==='photo'){status('Some photorealistic tiles failed. Checking recovery.');if(!recoveryTimer)recoveryTimer=setTimeout(()=>{recoveryTimer=null;if(tiles!==t||mode!=='photo'||photoBusy||sceneMoving||t.tilesLoaded)return;const p=viewCenter();if(p&&Number.isFinite(p.lon)&&Number.isFinite(p.lat))rememberSearchPoint({name:'Current location',lon:p.lon,lat:p.lat,zoom:16});if(tileRecoveryAttempts<2&&lastPhotoToken){tileRecoveryAttempts++;status('Retrying photorealistic tiles ('+tileRecoveryAttempts+'/2).');photo(lastPhotoToken,{automatic:true,recovery:true});return;}tileRecoveryAttempts=0;status('Photorealistic tiles interrupted. Retrying Cesium ion…');setTimeout(()=>{if(mode==='photo'&&lastPhotoToken&&!photoBusy)photo(lastPhotoToken,{automatic:true,recovery:true});},15000);},12000);}});detach=()=>{a();b();clearTimeout(recoveryTimer);};}
- function resolution(){if(!viewer)return;const g=currentGraphics();viewer.useBrowserRecommendedResolution=false;viewer.resolutionScale=Math.min(photoWarming?.65:g.scale*scaleFactor,Math.max(.5,Math.sqrt((isCapableDevice()?12000000:8000000)/(Math.max(1,innerWidth*innerHeight)*(devicePixelRatio||1)**2))));}
+ let recoveryTimer=null;const b=t.tileFailed.addEventListener(()=>{failures++;if(failures%5===0&&mode==='photo'){status('Some photorealistic tiles failed. Checking recovery.');if(!recoveryTimer)recoveryTimer=setTimeout(()=>{recoveryTimer=null;if(tiles!==t||mode!=='photo'||photoBusy||edgeActive()||sceneMoving||t.tilesLoaded)return;const p=viewCenter();if(p&&Number.isFinite(p.lon)&&Number.isFinite(p.lat))rememberSearchPoint({name:'Current location',lon:p.lon,lat:p.lat,zoom:16});if(tileRecoveryAttempts<2&&lastPhotoToken){tileRecoveryAttempts++;status('Retrying photorealistic tiles ('+tileRecoveryAttempts+'/2).');photo(lastPhotoToken,{automatic:true,recovery:true});return;}tileRecoveryAttempts=0;status('Photorealistic tiles interrupted. Retrying Cesium ion…');setTimeout(()=>{if(mode==='photo'&&lastPhotoToken&&!photoBusy&&!edgeActive())photo(lastPhotoToken,{automatic:true,recovery:true});},15000);},12000);}});detach=()=>{a();b();clearTimeout(recoveryTimer);};}
+ function resolution(){if(!viewer)return;const g=currentGraphics();viewer.useBrowserRecommendedResolution=false;viewer.resolutionScale=Math.min(edgeActive()&&qualityChoice==='auto'?1:Infinity,photoWarming?.65:g.scale*scaleFactor,Math.max(.5,Math.sqrt((isCapableDevice()?12000000:8000000)/(Math.max(1,innerWidth*innerHeight)*(devicePixelRatio||1)**2))));}
  function diagnostics(){if(mode==='photo'&&tiles&&stage!=='GPU context lost')stage=sceneMoving?'Navigating':tiles.tilesLoaded?'Target detail':pending+processing>0&&performance.now()-lastProgress>6000?'Waiting for tile provider':'Streaming';const hw=$('hardwareDiagnostics');if(hw)hw.textContent='Display '+(measuredHz?Math.round(measuredHz)+' Hz':'measuring')+' · target '+frameTarget+' FPS'+' · '+(hardware.cores??'Unknown')+' logical CPU cores · RAM '+(hardware.memory?hardware.memory+' GB (estimate)':'unavailable')+' · max texture '+(hardware.maxTexture??'unknown')+' · GPU timer support '+(hardware.gpuTimer?'yes':'no/unknown')+' · long tasks '+longTasks+' · GPU '+(gpuMs===null?'unavailable':gpuMs.toFixed(2)+' ms')+' · measured resource transfer '+(networkStats.ms>0?(networkStats.bytes*8/networkStats.ms/1000).toFixed(2)+' Mbps':'unavailable');const el=$('renderDiagnostics');if(!el)return;const mb=tiles?Math.round((tiles.totalMemoryUsageInBytes||0)/1048576):0;el.textContent=stage+' · '+Math.round(fps)+' / '+frameTarget+' FPS · p90 '+Math.round(p90)+' ms · p95 '+Math.round(p95)+' ms · p99 '+Math.round(p99)+' ms · '+pending+' pending / '+processing+' processing · '+mb+' / '+tileBudget().photo+' MB photo budget · fresh '+tileBudget().fresh+' MB · '+failures+' tile errors · SSE '+(tiles?.maximumScreenSpaceError??'—');}
  function detail(){if(!tiles)return;observe(tiles);const t=tiles,g=currentGraphics();
  // Cesium computes screen-space error from camera distance on every frame.
  // Keep the target stable during zoom, pan and rotation.
- const p=streamingPolicy(g,sceneMoving,pending,processing,navigator.connection,tourDetailBoost,isCapableDevice());
- t.maximumScreenSpaceError=photoWarming?Math.max(16,p.sse):p.sse;
+ const constrained=!!navigator.connection?.saveData||['slow-2g','2g','3g'].includes(navigator.connection?.effectiveType);
+ const p=edgeActive()?AtlasEdge.streamingProfile(g,edgeSession.moving,edgeSession.loading,constrained):streamingPolicy(g,sceneMoving,pending,processing,navigator.connection,tourDetailBoost,isCapableDevice());
+ t.maximumScreenSpaceError=edgeActive()?p.sse:photoWarming?Math.max(16,p.sse):p.sse;
  t.dynamicScreenSpaceError=false;
  t.foveatedScreenSpaceError=true;
  t.foveatedTimeDelay=p.delay;
@@ -461,7 +462,7 @@ const adaptiveRenderer=(()=>{
  stage=sceneMoving?'Navigating':t.tilesLoaded?'Target detail':'Streaming';
  viewer?.scene.requestRender();}
  function apply(){const g=currentGraphics();qualityEpoch++;if($('qualitySelect'))$('qualitySelect').value=qualityChoice;if($('qualityStatus'))$('qualityStatus').textContent=(qualityChoice==='auto'?'Auto · ':'')+g.name;
- if(viewer){resolution();viewer.targetFrameRate=photoWarming?Math.min(frameTarget,60):frameTarget;if('msaaSamples' in viewer.scene)viewer.scene.msaaSamples=photoWarming?1:g.msaa;viewer.scene.requestRender();}
+ if(viewer){resolution();viewer.targetFrameRate=photoWarming?Math.min(frameTarget,60):frameTarget;if('msaaSamples' in viewer.scene)viewer.scene.msaaSamples=photoWarming?1:edgeActive()&&qualityChoice==='auto'?Math.min(2,g.msaa):g.msaa;viewer.scene.requestRender();}
  if(tiles){const budget=tileBudget(),share=effectiveQuality==='performance'?.35:effectiveQuality==='balanced'?.55:effectiveQuality==='hd'?.8:1;tiles.cacheBytes=Math.round(budget.photo*share)*1048576;tiles.maximumCacheOverflowBytes=Math.min(g.overflow,Math.floor(budget.photo/2))*1048576;applyFreshBudget();detail();}}
  function monitor(v){inspectGraphics(v);installGpuTiming(v);let times=[],last=0,start=performance.now(),lastChange=start,slow=0,fast=0,seen=qualityEpoch,lastPolicy=0,failedUpgradeUntil=0,lastUpgrade=0;
  v.scene.postRender.addEventListener(()=>{const now=performance.now();if(mode!=='photo'||document.hidden||nightEnabled||photoWarming||seen!==qualityEpoch){times=[];last=0;start=now;seen=qualityEpoch;slow=fast=0;return;}if(now-lastPolicy>=500){lastPolicy=now;detail();}if(last)times.push(now-last);last=now;if(now-start<2500)return;fps=times.length*1000/Math.max(1,now-start);const sorted=times.slice().sort((a,b)=>a-b);const percentile=q=>sorted[Math.max(0,Math.ceil(sorted.length*q)-1)]||0;p90=percentile(.9);p95=percentile(.95);p99=percentile(.99);times=[];start=now;diagnostics();if((qualityChoice!=='auto'&&frameChoice!=='auto')||now-lastChange<6000)return;
@@ -1770,16 +1771,16 @@ function startEdgeExperience(){
  viewer.camera.cancelFlight();endPriorityFlight();
  clearRoads();clearLivingCity();if(photoLabels)photoLabels.show=false;if(freshBuildingsTileset)freshBuildingsTileset.show=false;
  const priorActive=active;active='manhattan';
- const ui={hud:$('edgeHud'),joystick:$('edgeJoystick'),knob:$('edgeKnob'),time:$('edgeTime'),hint:$('edgeHint'),exit:$('edgeExit'),reset:$('edgeReset'),motion:$('edgeMotion'),lighting:[...document.querySelectorAll('[data-edge-lighting]')]};
- const session=new AtlasEdge.Experience({viewer,tiles,C:Cesium,ui,onExit:stopEdgeExperience,onWarning:message=>{ui.hint.textContent=message;}});
+ const ui={hud:$('edgeHud'),joystick:$('edgeJoystick'),knob:$('edgeKnob'),time:$('edgeTime'),hint:$('edgeHint'),loading:$('edgeLoading'),exit:$('edgeExit'),reset:$('edgeReset'),motion:$('edgeMotion'),lighting:[...document.querySelectorAll('[data-edge-lighting]')]};
+ const session=new AtlasEdge.Experience({viewer,tiles,C:Cesium,ui,onExit:stopEdgeExperience,onStreamChange:()=>{applyTileDetail();if(edgeSession&&!edgeSession.loading&&!edgeSession.moving&&edgeSession.dark>.45&&!edgeSession.lightsStarted&&livingCityEnabled){edgeSession.lightsStarted=true;livingCityKey='';buildLivingCity(viewer,{lon:AtlasEdge.DECK.lon,lat:AtlasEdge.DECK.lat,range:3500});}},onWarning:message=>{ui.hint.textContent=message;}});
  session.priorLighting=priorLighting;session.priorActive=priorActive;
  edgeSession=session;
  $('edgeExperience').setAttribute('aria-pressed','true');
  document.body.classList.add('edge-walking');showPanel(false);
  try{
-  session.start();
+  session.start();applyGraphics();
   $('edgeJoystick').focus({preventScroll:true});
-  if(livingCityEnabled){livingCityKey='';buildLivingCity(viewer,{lon:AtlasEdge.DECK.lon,lat:AtlasEdge.DECK.lat,range:3500});}
+  
   status('Edge NYC · Free walking on a virtual observation deck');
  }catch(e){console.warn('Edge experience unavailable',e);stopEdgeExperience();showPanel(true);showEdgeNotice('The 3D deck could not start on this device. Try again.');}
 }
@@ -1787,7 +1788,7 @@ function stopEdgeExperience(){
  const session=edgeSession;if(!session)return;edgeSession=null;
  session.destroy();document.body.classList.remove('edge-walking');
  $('edgeExperience').setAttribute('aria-pressed','false');
- active=session.priorActive;viewLighting=session.priorLighting;
+ active=session.priorActive;viewLighting=session.priorLighting;applyGraphics();
  if(viewer&&mode==='photo'&&!viewer.isDestroyed()){
   clearLivingCity();livingCityKey='';applyNight();syncLighting();syncFreshBuildings();updateLabels();schedulePOIs();scheduleLivingCity();
   liveSkyKey='';const p=viewCenter();if(p)scheduleLiveSky(p.lon,p.lat);
